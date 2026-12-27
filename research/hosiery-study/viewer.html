@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Filament II · 丝袜实验室</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--paper:#f4f1f7;--accent:#ddcef7;--dim:#bab6c1;--gutter:clamp(22px,3.3vw,66px);--bot:max(25px,4.2vh,env(safe-area-inset-bottom))}
+html,body{margin:0;background:#15141a;color:var(--paper);font:14px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;user-select:none;overflow:hidden}
+canvas,main{position:fixed;inset:0;height:100%;width:100%}
+canvas{background:radial-gradient(ellipse at 39% 49%,#56515d 0,#36333c 34%,#211f28 61%,#131219 92%);touch-action:none;cursor:grab}
+main{pointer-events:none;background:linear-gradient(180deg,#0e0d132a,transparent 18%,transparent 78%,#0b0b1166)}
+button{appearance:none;cursor:pointer;color:inherit;background:none;border:0;font:inherit;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:50px;transition:background-color .17s,color .17s;pointer-events:auto}
+button:hover{background-color:#ffffff13;color:white}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.6}
+header,.brand,.status,nav,aside,.tools,.zoom,.samples,.row,.views{display:flex;align-items:center}
+header{position:absolute;top:max(27px,4vh,env(safe-area-inset-top));left:var(--gutter);right:var(--gutter);justify-content:space-between}
+.brand{gap:12px;text-shadow:0 2px 12px #0005}
+.brand svg{width:38px;height:38px;stroke-width:1.15;color:var(--accent)}
+.brand i{font:italic 400 36px/1 Georgia,"Times New Roman",serif;letter-spacing:-1.9px}
+.brand em{font:normal 24px/1 Georgia,serif;color:var(--accent);letter-spacing:-2px;margin:4px 0 0 -5px}
+.brand span{font-size:13px;color:#d0ced5;letter-spacing:3px;margin-left:8px;padding-left:20px;border-left:1px solid #ffffff38}
+.status{gap:17px;color:#e0dce6;font-size:12px;letter-spacing:1px}
+.status:before{content:"";background:#b8edcb;width:6px;height:6px;border-radius:50%;box-shadow:0 0 9px #80ffc283;margin-right:-9px}
+.glass{background:#19181fce;border:1px solid #ffffff22;backdrop-filter:blur(26px);box-shadow:inset 0 1px #ffffff05,0 10px 35px #07060b22;border-radius:50px;pointer-events:auto}
+.status button{width:40px;height:40px}
+.switches{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px}
+.sides,.views{display:flex;padding:4px;gap:3px;color:#cecbd5}
+.sides button{height:31px;font-size:13px;padding:0 14px}
+.sides [aria-pressed=true],.tabs [aria-pressed=true]{background:var(--accent);color:#241d2c}
+#solo{border-left:1px solid #ffffff26;border-radius:0 50px 50px 0;padding:0 11px 0 14px;margin-left:2px}
+#solo[aria-pressed=true]{background:#ffffff18;color:var(--accent)}
+.tabs{display:flex;background:#12101962;border-radius:20px;padding:3px}
+.tabs button{height:30px;font-size:13px;flex:1}
+#fabric:not([hidden]),#posture:not([hidden]){display:flex;flex-direction:column;gap:20px}
+#posture:not([hidden]){gap:10px}
+#posture input{margin-top:4px}
+#panel{gap:16px}
+#panel button{font-weight:500}
+.digits button[aria-pressed=mixed]{color:var(--accent);background:linear-gradient(90deg,#ddcef722 50%,transparent 50%)}
+.views button{font-size:13px;padding:0 17px;height:31px}
+.views button[aria-pressed=true]{background:#ffffff20;color:white}
+aside{position:absolute;right:var(--gutter);top:49%;transform:translateY(-50%);width:254px;flex-direction:column;align-items:stretch;gap:23px;padding:22px}
+aside.glass{border-radius:24px;background:#1e1c26ac}
+.row{justify-content:space-between;gap:8px;font-size:13px;color:#dedbe4;letter-spacing:.45px}
+.heading{font-size:15px;color:white;font-weight:500}
+.heading svg{color:var(--accent);margin-right:3px;vertical-align:middle}
+#defaults{font-size:12px;color:var(--dim);padding:4px 7px;margin-right:-7px}
+#swatch{color:var(--dim);font-size:12px}
+.samples{justify-content:space-between;margin:14px 2px 1px}
+.samples button{width:37px;height:37px;background:repeating-linear-gradient(45deg,#ffffff11 0 1px,transparent 1px 2px),linear-gradient(130deg,#fff4,transparent 55%,#0004),var(--c);border:1px solid #ffffff20}
+.samples button[aria-pressed=true]{outline:1.5px solid var(--accent);outline-offset:4px}
+.samples button:hover{transform:scale(1.06)}
+output{font:13px ui-monospace,Menlo,monospace;color:var(--accent)}
+label{display:block}
+input[type=range]{display:block;cursor:pointer;margin:9px 0 -5px;width:100%;height:18px;appearance:none;background:linear-gradient(to right,var(--accent) var(--v),#ffffff21 var(--v)) left center/100% 3px no-repeat;touch-action:none}
+input::-webkit-slider-thumb{appearance:none;background:var(--paper);height:13px;width:13px;border-radius:50%;box-shadow:0 1px 6px #0005}
+input::-moz-range-thumb{border:0;background:var(--paper);height:13px;width:13px;border-radius:50%}
+.tools{position:absolute;bottom:var(--bot);left:50%;transform:translateX(-50%);flex-direction:column;gap:16px}
+#tip{font-size:13px;letter-spacing:.5px;color:#e4e0e9;white-space:nowrap;text-shadow:0 1px 6px #000,0 0 12px #000}
+nav{padding:6px;gap:3px;color:#e7e5e9}
+nav button{padding:0 19px;height:44px;font-weight:500}
+nav button[aria-pressed=true]{background:var(--accent);color:#201c28}
+nav b{width:1px;height:21px;margin:0 5px;background:#ffffff29}
+nav #reset{width:44px;padding:0}
+#auto[aria-pressed=true] .play,#auto[aria-pressed=false] .stop{display:none}
+.zoom{position:absolute;bottom:calc(var(--bot) + 8px);right:var(--gutter);font:12px ui-monospace,Menlo,monospace;color:#eeedef;padding:2px}
+.zoom button{height:35px;min-width:35px}
+.zoom svg{width:16px}.zoom #scale{min-width:49px}
+#loading{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);text-align:center}
+#material{display:none}
+.standing .brand,.standing .status{color:#392b25}
+.standing .brand svg,.standing .brand em,.standing .brand span{color:#755047}
+.standing .status:before{background:#47634e;box-shadow:none}
+.standing .status button{color:white}
+.standing #tip{color:#352622;text-shadow:0 0 6px #fff,0 0 10px #fff}
+.standing .glass{background:#251f27d9}
+.finish{display:flex;gap:4px;background:#15111a73;padding:3px;border-radius:18px}
+.finish button{font-size:12px;padding:7px 9px;gap:6px;border-radius:16px}
+.finish button:before{content:"";width:11px;height:11px;border-radius:50%;background:linear-gradient(125deg,#fff7,transparent 55%),#e9a99f}
+.finish [data-polish="wine"]:before{background:linear-gradient(125deg,#fffa,transparent 55%),#912038}
+.finish button[aria-pressed=true]{background:#fff2;color:#fff}
+@media(max-width:1470px){.brand span{display:none}}
+@media(max-width:1130px){aside{width:220px;padding:19px;gap:21px}.samples button{height:31px;width:31px}}
+@media(max-width:900px),(max-height:600px){
+ :root{--gutter:18px;--bot:max(18px,env(safe-area-inset-bottom))}
+ .brand span,.status:before,.status span{display:none}
+ .brand i{font-size:29px}.brand svg{width:30px;height:30px}.brand em{font-size:19px}.brand{gap:8px}
+ header{top:max(18px,env(safe-area-inset-top))}.status{gap:10px}.status button{height:36px;width:36px}
+ .status #material{display:flex;width:auto;font-size:12px;padding:0 13px;gap:6px}
+ #material svg{width:16px}
+ aside{display:none;top:68px;transform:none;z-index:3;width:232px;gap:16px;max-height:calc(100% - 80px);overflow:auto}
+ aside.glass{background:#1b1923f5}
+ aside.open{display:flex}
+ nav button{padding:0 13px}
+}
+@media(max-width:740px){
+ .switches{top:55px;flex-direction:column;gap:8px}.sides button,.views button{font-size:12px;height:28px;padding:0 min(3.4vw,15px)}
+ .zoom{right:50%;transform:translateX(50%);bottom:calc(var(--bot) + 105px)}
+ .zoom button{height:32px;min-width:32px}.zoom #scale{min-width:32px;font-size:10px}
+ nav{padding:5px;gap:0}nav b{margin:0 3px}
+ nav button{flex-direction:column;gap:3px;height:50px;width:min(17.9vw,71px);padding:0;font-size:11px}
+ nav #reset{width:min(14vw,51px)}
+ #tip{font-size:12px;letter-spacing:0}.tools{gap:12px}
+}
+@media(max-height:510px){.brand svg,#tip{display:none}nav button{height:36px}.zoom{bottom:14px;right:var(--gutter);transform:none}.tools{bottom:13px}}
+@media(max-width:625px) and (max-height:510px){.views{top:38px}.zoom{bottom:82px}}
+.digits{position:absolute;display:flex;left:var(--gutter);bottom:calc(var(--bot) + 8px);padding:3px;font-size:13px;gap:3px}
+.digits button{padding:0 13px;height:34px;gap:5px}
+.digits svg{width:16px}
+#rip:not(:disabled){background:var(--accent);color:#211b2b}
+#rip:disabled{color:var(--dim);cursor:default}
+#bare[aria-pressed=true],#wave[aria-pressed=true]{background:#ddcef722;color:var(--accent)}
+@media(max-width:1120px){.digits{left:50%;transform:translateX(-50%);top:78px;bottom:auto}}
+@media(max-width:740px){.digits{top:163px;font-size:12px}.digits button{height:30px}}
+@media(max-width:350px){.digits button{padding:0 8px}}
+@media(max-height:510px){.digits{top:70px;left:var(--gutter);transform:none;flex-direction:column;border-radius:18px;font-size:11px}.digits button{padding:0 8px;height:26px}}
+@media(max-width:625px) and (max-height:510px){.digits{top:100px}}
+@media(min-width:741px) and (max-width:1120px){
+ .sides button,.views button{padding:0 10px}.switches{gap:6px}.status span,.status:before{display:none}
+ .brand i{font-size:27px}.brand svg{width:28px;height:28px}.brand em{font-size:18px}
+}
+@media(min-width:741px) and (max-width:900px){
+ .brand i{font-size:24px}.brand svg,.brand em{display:none}
+ .sides button,.views button{padding:0 8px}
+}
+@media(max-height:730px) and (min-width:901px){#panel{padding-block:15px;gap:11px}#posture:not([hidden]){gap:5px}#fabric:not([hidden]){gap:14px}}
+@media(max-width:740px) and (min-height:511px){
+ #panel{top:calc(max(18px,env(safe-area-inset-top)) + 145px);max-height:calc(100% - 185px);width:min(420px,100% - 2*var(--gutter));right:50%;transform:translateX(50%);padding:13px 16px;gap:9px;border-radius:19px}
+ #panel.open{display:grid;grid-template-columns:1fr 1fr;align-items:center}
+ #panel .heading{font-size:13px;margin-right:9px}
+ #panel .heading svg{display:none}
+ #defaults{margin-right:0}
+ .tabs button{height:27px;font-size:12px}
+ #posture:not([hidden]),#fabric:not([hidden]){display:grid;grid-column:1/-1;grid-template-columns:1fr 1fr;gap:6px 20px}
+ #posture:not([hidden]){grid-template-rows:repeat(5,auto);grid-auto-flow:column}
+ #panel .row,#panel output{font-size:12px;letter-spacing:0}
+ #fabric>div{grid-column:1/-1}
+ #fabric .samples{margin-top:6px}
+ #fabric label:last-of-type{grid-column:1/-1}
+ #panel input{margin-top:2px;margin-bottom:0}
+}
+@media(max-width:355px){#panel .row,#panel output{font-size:11px}#panel .row{gap:3px}}
+@media(max-width:740px) and (max-height:740px) and (min-height:511px){
+ #panel{padding-block:9px;gap:5px}
+ #posture:not([hidden]){row-gap:3px}
+ #posture input{height:15px;margin-top:1px}
+ .zoom{bottom:calc(var(--bot) + 70px)}
+ #tip{display:none}
+}
+@media(max-height:510px) and (max-width:740px){.switches{top:0}.sides button{padding-inline:9px}}
+@media(max-height:510px) and (max-width:625px){.switches{top:39px}.digits{top:96px}}
+@media(max-width:360px){.brand svg,.brand em{display:none}}
+</style>
+<canvas aria-label="左右脚独立控制。拖动织物，拖动背景旋转，滚轮或双指缩放。"></canvas>
+<main>
+<header>
+<div class="brand">
+<svg viewBox="-22 -22 44 44" aria-hidden="true"><defs><ellipse id="loop" rx="8" ry="21" transform="rotate(38)"/></defs><use href="#loop"/><use href="#loop" transform="rotate(30)"/><use href="#loop" transform="rotate(60)"/><use href="#loop" transform="rotate(90)"/><use href="#loop" transform="rotate(120)"/><use href="#loop" transform="rotate(150)"/></svg>
+<i>Filament</i><em>II</em><span>丝袜实验室</span></div>
+<div class="switches">
+<div class="views glass" role="group" aria-label="视角">
+<button data-view="all" aria-pressed="true">全景</button><button data-view="foot" aria-pressed="false">脚部</button><button data-view="toes" aria-pressed="false">脚趾</button><button data-view="heel" aria-pressed="false">脚跟</button>
+<button data-view="stand" aria-pressed="false">站姿</button>
+</div>
+<div class="sides glass" role="group" aria-label="控制对象">
+<button data-side="right" title="模特的右脚">右脚</button><button data-side="both" aria-pressed="true">双脚</button><button data-side="left" title="模特的左脚">左脚</button>
+<button id="solo" aria-pressed="false" title="只看当前一侧，再次点击回到同框">单看</button>
+</div>
+</div>
+<div class="status"><span>实时模拟</span>
+<button id="material" class="glass" aria-controls="panel" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2.3"/><circle cx="16" cy="17" r="2.3"/></svg>控制</button>
+<button id="full" class="glass" aria-label="全屏" title="全屏"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>
+</header>
+<div id="loading">正在编织…</div>
+<aside id="panel" class="glass" aria-label="动作与材质">
+<div class="row heading"><span><svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg> <span id="scope">双脚</span></span><button id="defaults">重置参数</button></div>
+<div class="tabs" role="group" aria-label="控制面板">
+<button data-tab="fabric" aria-pressed="true" aria-controls="fabric">材质</button>
+<button data-tab="posture" aria-pressed="false" aria-controls="posture">姿势</button>
+</div>
+<div id="posture" hidden></div>
+<div id="fabric">
+<div>
+<div class="row">颜色<span id="swatch">曜石黑</span></div>
+<div class="samples" role="group" aria-label="丝袜颜色">
+<button title="曜石黑" aria-label="曜石黑" style="--c:#181621" aria-pressed="true"></button>
+<button title="暖肤色" aria-label="暖肤色" style="--c:#c9987b"></button>
+<button title="月光白" aria-label="月光白" style="--c:#fff9f0"></button>
+<button title="莓果红" aria-label="莓果红" style="--c:#70233e"></button>
+</div></div>
+<label><span class="row">厚度<output for="denier"></output></span><input id="denier" type="range" min="5" max="120" step="5" value="20"></label>
+<label><span class="row">弹性<output for="stretch"></output></span><input id="stretch" type="range" min="10" max="100" value="65"></label>
+<label><span class="row">断裂阈值<output for="strength"></output></span><input id="strength" type="range" min="10" max="100" value="50"></label>
+<div class="row">甲色<div class="finish" role="group" aria-label="趾甲颜色">
+<button data-polish="natural" aria-pressed="true">自然</button><button data-polish="wine" aria-pressed="false">酒红</button>
+</div></div>
+</div>
+</aside>
+<div class="digits glass">
+<button id="rip">撕开袜尖</button>
+<button id="bare" aria-pressed="false">隐藏丝袜</button>
+<button id="wave" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><span>活动脚趾</span></button>
+</div>
+<div class="zoom glass"><button id="out" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12H19"/></svg></button><button id="scale" title="视角复位">100%</button><button id="in" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12H19M12 5V19"/></svg></button></div>
+<div class="tools">
+<div id="tip" role="status">轻拖拉起 · 用力拉破 · 拖动背景旋转</div>
+<nav class="glass" aria-label="操作工具">
+<button data-mode="pull" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M7 12V5a1.55 1.55 0 0 1 3.1 0v6-8a1.55 1.55 0 0 1 3.1 0v8-6.5a1.55 1.55 0 0 1 3.1 0V12 8a1.55 1.55 0 0 1 3.1 0v7a7 7 0 0 1-7 7H12q-3 0-5.5-3l-4-6a1.75 1.75 0 0 1 2.8-2L7 13Z"/></svg>拉扯</button>
+<button data-mode="cut" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3.2"/><circle cx="6" cy="18" r="3.2"/><path d="m8 8 12.5 12M8 16 20.5 4"/></svg>抽丝</button>
+<button data-mode="orbit" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 7C-2 8 0 17 12 17S26 8 15 7m-6-3 3 3-3 3"/><path d="M12 13v7"/></svg>旋转</button>
+<b></b>
+<button id="auto" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="play" d="M6 4q0-2 2-1l13 8q1.5 1 0 2L8 21q-2 1-2-1Z"/><path class="stop" d="M5 5h14v14H5z"/></svg><span>演示</span></button>
+<button id="reset" title="复原丝袜和视角 (R)" aria-label="复原"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg></button>
+</nav>
+</div>
+</main>
+<script>@@SCRIPT@@</script>
+</html>

@@ -1,0 +1,227 @@
+import * as T from 'three'
+import {N} from './form.js'
+import {pointFoot,bendAnkle,smooth,bell,digits,hinges,toeRise,instepGain} from './sculpt.js'
+const {sin,cos,abs,max,exp}=Math
+const fan=[-.19,-.09,-.025,.035,.213]
+const mix=(a,b,t)=>a+(b-a)*t
+export {digits}
+
+// Ground plane at y=0. Let the heel, ball and pads carry the load.
+// Only the soft underside compresses. The nail beds move as a unit.
+export function supportHeight(x,y,z){
+  if(y>7)return y
+  const outer=smooth((-z-1.85)/1.5)
+  const toe=smooth((x-instepGain-14.9)/2.35)
+  const drop=.34+.19*smooth((x-5)/8)+toe*(.07+.39*outer)
+  const lateral=.23*bell((x-7.7)/4.5)*smooth((.2-z)/2.63)
+  // The lower outer rays settle farther. Keep a constant offset across
+  // each plate, even when the distal joint rotates up into extension.
+  const settle=.145+smooth((x-instepGain-12.6)/4.2)*(.173+
+    .12*smooth((-z-1.32)/.43)+.21*smooth((-z-2.57)/.38))
+  const plantar=1-smooth((y-.58)/.68)
+  const h=y-(drop+lateral-settle)*plantar-settle*(1-smooth((y-4.3)/2.7))
+  // A rounded minimum avoids a crease at the edge of the footprint.
+  return h>.21?h:h<-.21?0:(h+.21)**2/.84
+}
+
+// Roll the loaded foot around the ball, leaving the distal pads planted.
+// Counter-rotate above the ankle so the shin stays upright.
+export function liftHeel(points,k,lift){
+  const x=points[k],y=points[k+1]
+  const pivot=14.62+instepGain,limit=16.65+instepGain
+  if(!lift||x>=limit)return
+  const a=.29*lift*smooth((limit-x)/4.8)
+  bendAnkle(x,y,a,points,k)
+  const u=points[k]-pivot,v=points[k+1]
+  points[k]=pivot+u*cos(a)+v*sin(a)
+  points[k+1]=max(0,v*cos(a)-u*sin(a))
+}
+
+function plant(points,lift,clearance=0){
+  for(let k=0;k<points.length;k+=3){
+    const y=supportHeight(points[k],points[k+1],points[k+2])
+    points[k+1]=y+clearance*(1-smooth(y/.46))
+    liftHeel(points,k,lift)
+    // Leave space between the upper ends of the mirrored shins. Apply
+    // the same gradual lean to the skin and the knitted sleeve.
+    if(y>17)points[k+2]-=.82*smooth((y-17)/42)
+  }
+}
+
+// Local frame of a slice of one digit. Positive bend lifts the toe.
+// Each distal hinge is evaluated before its parent, preserving segment length.
+function joint(t,angle,standing){
+  const [root,end]=digits[t],length=end-root,big=t===4
+  const flex=max(0,-angle),lift=max(0,angle)
+  // The middle two toes can spread flexion over more of the shaft.
+  // End the blend before the nail bed so the entire plate stays rigid.
+  const middle=t===2||t===3
+  const pivots=big?[[hinges[t],-.45*flex-.11*lift,.27]]:[
+    [.531,-.215*flex,middle?.32:.27],
+    [hinges[t],-.538*flex-.12*lift,middle?.46:.27]
+  ]
+  // With a supported pad, curling lifts the proximal joint instead
+  // of rotating the whole toe down through the floor.
+  const base=standing&&flex ? flex*(big?.232:.387) : angle*.68
+  pivots.push([-.045,base,.59])
+  return pivots.map(([f,a,span])=>({
+    x:root+length*f,y:digits[t][4]+toeRise(t,f),a,span:length*span,
+    arc:middle&&f>0,dx:cos(a)-1,dy:sin(a)
+  }))
+}
+
+export function posePoint(x,y,z,bones,t,out,offset){
+  if(t>=0){
+    const [root,end]=digits[t]
+    const f=(x-root)/(end-root)
+    const start=x
+    for(const b of bones[t]){
+      const u=.5+(start-b.x)/b.span
+      const a=b.a*smooth(u)
+      if(!a)continue
+      // Integrate the changing tangent through the joint. Its endpoints
+      // meet the rigid segments in both position and slope.
+      const curving=b.arc&&u<1
+      const dx=x-(curving?start:b.x),dy=y-b.y
+      const c=cos(a)-1,s=sin(a)
+      x+=dx*c-dy*s;y+=dx*s+dy*c
+      if(curving){
+        const run=b.span*u*u*u*(1-.5*u)
+        x+=run*b.dx;y+=run*b.dy
+      }
+    }
+    // Stop blending at the distal joint so the nail moves as a rigid plate.
+    z+=bones.spread*fan[t]*smooth(f/.56)
+  }
+  out[offset]=x;out[offset+1]=y;out[offset+2]=z
+}
+export function rig(angles,spread=0,standing=false,lift=0){
+  const bones=digits.map((_,i)=>joint(i,angles[i],standing))
+  bones.spread=spread
+  bones.standing=standing
+  bones.lift=standing?lift:0
+  return bones
+}
+
+// One continuous mesh. Nail coordinates follow the distal pads. Web
+// vertices interpolate between their adjacent toes.
+export function forefoot(surface,material){
+  const {verts,faces}=surface.cage
+  const flat=new Float32Array(3*verts.length),meta=new Float32Array(4*verts.length)
+  const upright=new Float32Array(flat.length)
+  const owner=new Int8Array(verts.length).fill(-1)
+  const contact=new Float32Array(verts.length)
+  const zone=new Float32Array(verts.length*2)
+  const moving=[],blended=[]
+  verts.forEach((v,i)=>{
+    const [x,y,z]=v
+    flat.set(pointFoot(x,y,z),3*i)
+    upright.set([x,y,z],3*i)
+    const weights=v.slice(3,8),w=max(...weights)
+    const digit=w>0?weights.indexOf(w):-1
+    meta[4*i]=-1
+    if(digit<0)return
+    const [root,end,center,r]=digits[digit]
+    const f=(x-root)/(end-root)
+    const side=(z-center)/r
+    const fold=f-hinges[digit]-.039*side*side+.017*side
+    zone[2*i]=digit
+    zone[2*i+1]=side
+    if(f>-.066)owner[i]=digit
+    meta.set([f,fold,v[8],v[9]],4*i)
+    contact[i]=v[10]
+    if(x<12.73)return
+    if(w>.99999&&owner[i]>=0)moving.push(i)
+    else blended.push({i,weights})
+  })
+  const g=new T.BufferGeometry(),p=new T.BufferAttribute(flat.slice(),3)
+  g.setAttribute('position',p)
+  g.setAttribute('zone',new T.BufferAttribute(zone,2))
+  g.setAttribute('digit',new T.BufferAttribute(meta,4))
+  g.setAttribute('nailMask',new T.BufferAttribute(contact,1))
+  g.setAttribute('bind',new T.BufferAttribute(flat,3))
+  g.setIndex(faces.flatMap(([a,b,c,d])=>d===undefined?[a,b,c]:[a,b,c,a,c,d]))
+  const mesh=new T.Mesh(g,material)
+  mesh.frustumCulled=false
+  const tmp=new Float32Array(3)
+  function pose(bones,covered=false){
+    p.array.set(bones.standing?upright:flat)
+    for(const i of moving){
+      const k=i*3
+      posePoint(flat[k],flat[k+1],flat[k+2],bones,owner[i],p.array,k)
+    }
+    for(const {i,weights} of blended){
+      const k=3*i,x=flat[k],y=flat[k+1],z=flat[k+2]
+      let X=x,Y=y,Z=z
+      for(let t=0;t<5;t++)if(weights[t]){
+        posePoint(x,y,z,bones,t,tmp,0)
+        X+=weights[t]*(tmp[0]-x);Y+=weights[t]*(tmp[1]-y);Z+=weights[t]*(tmp[2]-z)
+      }
+      p.setXYZ(i,X,Y,Z)
+    }
+    // Reserve a quarter millimetre for the knit under the contact patch.
+    if(bones.standing)plant(p.array,bones.lift,covered?.026:0)
+    p.needsUpdate=true
+    g.computeVertexNormals();g.boundingSphere=null
+  }
+  return {mesh,pose,owner,flat}
+}
+
+// Interpolate joint rotations across adjacent toes for the continuous knit.
+// Motion is smaller while covered, since the toe box limits spread.
+export function followToes(array,bones,surface){
+  // Preserve pulls, wrinkles and cuts in the simulation frame.
+  if(bones.standing){
+    for(let k=0;k<array.length;k++)array[k]+=surface.upright[k]-surface.rest[k]
+  }
+  const temp=new Float32Array(6)
+  for(let k=0;k<3*N*19;k+=3){
+    const x=array[k],y=array[k+1],z=array[k+2]
+    if(x<12.6)continue
+    let b=1
+    while(b<4&&z>digits[b][2])b++
+    const a=b-1
+    const t=smooth((z-digits[a][2])/(digits[b][2]-digits[a][2]))
+    posePoint(x,y,z,bones,a,temp,0);posePoint(x,y,z,bones,b,temp,3)
+    for(let i=0;i<3;i++)array[k+i]=mix(temp[i],temp[3+i],t)
+  }
+  if(bones.standing)plant(array,bones.lift)
+}
+
+export class ToeMotion{
+  constructor(){
+    this.values=[0,0,0,0,0]
+    this.rest=[0,0,0,0,0]
+    this.splay=0
+    this.lift=0
+    this.wave=false
+    this.hold=null
+    this.spread=0
+    this.time=0
+  }
+  step(dt,open){
+    if(this.wave)this.time+=dt
+    const strength=open?1:.24
+    const ease=1-exp(-dt*15)
+    let dirty=false
+    const time=(this.time+.15*sin(.78*this.time))%5.8
+    for(let t=0;t<5;t++){
+      // Relax, curl, release, then a smaller second flex. The smaller toes
+      // lead the curl. The hallux leads extension and trails during flexion.
+      const curl=bell((time-1.04-.065*t)/.435)
+      const lift=bell((time-2.32+.056*t)/.49)
+      const recoil=bell((time-3.52-.035*t)/.31)
+      const breathe=.029*sin(2.53*this.time+t*.37)
+      const flex=(.483-.054*t)*curl+(.13+.035*sin(t))*recoil
+      let value=strength*(this.wave?breathe+(.098+.043*t)*lift-flex:this.rest[t])
+      if(this.hold?.toe===t)value=this.hold.angle*strength
+      const delta=(value-this.values[t])*ease
+      dirty ||= abs(delta)>.00001
+      this.values[t]+=delta
+    }
+    const s=!open?0:this.wave?.055+.61*bell((time-2.23)/.58):this.splay
+    dirty ||= abs(s-this.spread)>.0001
+    this.spread+=(s-this.spread)*ease
+    return dirty||this.wave
+  }
+}

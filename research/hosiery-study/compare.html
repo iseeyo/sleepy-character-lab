@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filament II · 脚型与比例对比</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#f3ebfb;background:radial-gradient(ellipse at 50% 30%,#322e39,#121118 75%);font:14px system-ui,sans-serif;min-height:100svh;display:grid;place-items:center}
+main{width:min(94vw,max(640px,calc((100svh - 190px) * 1.375)),1070px);padding:16px 0}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin-bottom:18px;flex-wrap:wrap}nav{flex-wrap:wrap;justify-content:center}
+footer{margin-top:16px;color:#c3bdcc}
+footer div:not([hidden]){display:flex;align-items:center;gap:5px}
+footer button{padding:7px 12px}
+i{font:italic 30px Georgia,serif;letter-spacing:-1px}
+button,a{border-radius:50px;padding:9px 16px;font:inherit;text-decoration:none;cursor:pointer;border:1px solid #fff2;color:inherit;background:#211d29}
+button[aria-pressed=true],a{background:#e4d5fa;color:#262431}
+figure{--split:46%;position:relative;overflow:hidden;margin:0;aspect-ratio:1.48;border-radius:20px;box-shadow:0 15px 55px #0004}
+img{position:absolute;width:155%;height:auto;left:-13%;top:-14.2%;pointer-events:none;user-select:none}
+figure.macro{aspect-ratio:11/8}
+figure.profile{aspect-ratio:3/2}
+figure.matched{aspect-ratio:auto}
+figure:has(#current[src="high.png"]){width:min(100%,max(480px,calc((100svh - 190px)*1.226)));margin-inline:auto}
+figure:has(#current[src="achilles.png"]){width:min(100%,max(480px,calc((100svh - 190px)*1.209)));margin-inline:auto}
+.matched #current{position:relative;display:block}
+.macro img,.profile img,.matched img{width:100%;inset:0}
+#old{clip-path:inset(0 calc(100% - var(--split)) 0 0);position:absolute;inset:0}
+b{position:absolute;top:5%;padding:6px 14px;border-radius:30px;background:#131018b0;color:white;font-weight:500;backdrop-filter:blur(6px)}
+#left{left:4%}#right{right:4%}
+input{cursor:ew-resize;position:absolute;margin:0;inset:0;width:100%;height:100%;opacity:0;touch-action:none}
+figure:focus-within{outline:2px solid #e9d8ff}
+div.handle{position:absolute;top:0;bottom:0;left:var(--split);width:2px;background:#fff;box-shadow:0 0 10px #1115;pointer-events:none}
+.handle:after{content:'‹  ›';position:absolute;top:29%;width:38px;height:38px;transform:translate(-50%,-50%);text-align:center;line-height:34px;font-size:26px;background:#fff;border-radius:100%;color:#251f30;box-shadow:0 2px 16px #07060e5c}
+nav{display:grid;flex:1;grid-template-columns:repeat(12,1fr);gap:4px}
+nav button{padding:7px 2px;white-space:nowrap;font-size:13px}
+@media(max-width:600px){i{font-size:21px}main{font-size:12px}nav{gap:4px}button,a{padding:8px 10px}figure{border-radius:12px}}
+@media(max-width:1080px){header{flex-direction:column}footer{font-size:11px}}
+@media(max-width:650px){footer span{display:none}}
+@media(max-width:600px){.macro b{top:2%;padding:3px 11px}}
+@media(max-width:900px),(max-height:770px){header{flex-direction:column}nav{width:min(100%,490px);grid-template-columns:repeat(5,1fr)}nav button{padding:8px 2px}}
+@media(max-width:550px){button{padding:8px 6px}}
+</style>
+<main>
+<header><i>Filament II</i><nav>
+  <button data-img="pair-natural" data-preview="natural" aria-pressed="false">双脚</button>
+  <button data-img="instep" data-preview="instep" aria-pressed="false">内侧站姿</button>
+  <button data-img="achilles" data-preview="achilles" aria-pressed="false">后跟</button>
+  <button data-img="front" data-preview="front" aria-pressed="false">正面</button>
+  <button data-img="high" data-preview="high" aria-pressed="false">趾缝</button>
+  <button data-img="lateral" data-preview="lateral" aria-pressed="false">外侧站姿</button>
+  <button data-img="fifth" data-preview="fifth" aria-pressed="false">小趾</button>
+  <button data-img="web" data-preview="toes" aria-pressed="false">趾根</button>
+  <button data-img="pair" data-preview="stand" aria-pressed="false">酒红甲</button>
+  <button data-img="arch" aria-pressed="true">内侧</button>
+  <button data-img="nails" aria-pressed="false">趾甲</button>
+  <button data-img="joint" aria-pressed="false">关节</button>
+  <button data-img="second" aria-pressed="false">二趾蜷曲</button>
+  <button data-img="third" aria-pressed="false">三趾抬起</button>
+  <button data-img="curve" aria-pressed="false">弧度</button>
+  <button data-img="outer" aria-pressed="false">外侧俯视</button>
+  <button data-img="clay" aria-pressed="false">白模</button>
+  <button data-img="profile" aria-pressed="false">斜侧</button>
+  <button data-img="form" aria-pressed="false">脚背</button>
+  <button data-img="side" aria-pressed="false">足弓</button>
+  <button data-img="top" aria-pressed="false">俯视</button>
+  <button data-img="toes" aria-pressed="false">脚趾</button>
+  <button data-img="lift" aria-pressed="false">抬趾</button>
+  <button data-img="foot" aria-pressed="false">破口</button>
+</nav></header>
+<figure class="profile">
+<img id="current" alt="本版脚型" src="arch.png">
+<div id="old"><img alt="上版脚型" src="previous-arch.png"></div>
+<b id="left">上版</b><b id="right">本版</b>
+<div class="handle"></div>
+<input type="range" min="0" max="100" value="46" aria-label="左侧对照图显示比例">
+</figure>
+<footer>
+  <div role="group" aria-label="选择左侧对照图">
+    <button data-prefix="previous" aria-pressed="true">上版</button>
+    <button data-prefix="fuller" aria-pressed="false">早期饱满版</button>
+  </div>
+  <span>拖动分界线，右侧为本版</span>
+  <a href="Filament-II.html#arch">查看站姿足弓 ↗</a>
+</footer>
+</main>
+<script>
+const slider=document.querySelector('input'),stage=document.querySelector('figure')
+slider.oninput=()=>stage.style.setProperty('--split',slider.value+'%')
+const reference=document.querySelector('#old img')
+function updateReference(){
+  const version=document.querySelector('[data-prefix][aria-pressed=true]')
+  const view=document.querySelector('[data-img][aria-pressed=true]')
+  const matched=!!view.dataset.preview
+  stage.classList.toggle('matched',matched)
+  // Matched views use the same framing as the immediately preceding sculpt.
+  version.parentElement.hidden=matched
+  const source=matched?document.querySelector('[data-prefix=previous]'):version
+  reference.src=source.dataset.prefix+'-'+view.dataset.img+'.png'
+  reference.alt=source.textContent+'脚型'
+  document.querySelector('#left').textContent=source.textContent
+}
+for(const el of document.querySelectorAll('button'))el.onclick=()=>{
+  for(const btn of el.parentElement.querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn===el))
+  updateReference()
+  if(!el.dataset.img)return
+  stage.classList.toggle('macro',el.dataset.img==='nails')
+  stage.classList.toggle('profile',['joint','second','third','profile','curve','outer','clay','arch'].includes(el.dataset.img))
+  document.querySelector('#current').src=el.dataset.img+'.png'
+  const link=document.querySelector('footer a')
+  if(el.dataset.preview){
+    link.hash=el.dataset.preview
+    const titles={instep:'查看内侧站姿',achilles:'查看后跟近景',front:'查看正面近景',high:'俯看趾缝',lateral:'查看外侧站姿',fifth:'查看小趾近景',toes:'查看互动近景'}
+    link.textContent=(titles[el.dataset.preview]||'查看双脚站姿')+' ↗'
+    return
+  }
+  const whole=['profile','form','side','arch','foot'].includes(el.dataset.img)
+  link.hash=el.dataset.img==='arch'?'arch':whole?'foot':'toes'
+  link.textContent=el.dataset.img==='arch'?'查看站姿足弓 ↗':whole?'查看互动脚型 ↗':'查看互动近景 ↗'
+}
+function openPreset(){
+  const img=location.hash==='#style'?'pair-natural':location.hash.slice(1)
+  const target=Array.from(document.querySelectorAll('[data-img]')).find(el=>el.dataset.img===img)
+  if(target?.dataset.preview){
+    slider.value=({instep:27,achilles:37,front:46,high:45,web:50,lateral:66,fifth:41})[img]??57
+    slider.oninput()
+  }
+  if(target)target.click()
+}
+addEventListener('hashchange',openPreset)
+openPreset()
+</script>
+</html>
