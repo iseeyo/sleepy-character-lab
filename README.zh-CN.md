@@ -14,7 +14,7 @@ SleepyZone Character Studio（角色工坊）是运行在 DeepSeek Harness 侧�
 
 | 经典设定表 | 灰棚四格 | 白底六格 | 套装参考（Outfit reference） |
 | --- | --- | --- | --- |
-| <img src="docs/images/card-classic.jpg" width="290" alt="经典设定表角色卡" /> | <img src="docs/images/card-studio.jpg" width="290" alt="灰棚四格角色卡" /> | <img src="docs/images/card-lineup.jpg" width="290" alt="白底六格角色卡" /> | （暂无示例预览） |
+| <img src="docs/images/card-classic.jpg" width="290" alt="经典设定表角色卡" /> | <img src="docs/images/card-studio.jpg" width="290" alt="灰棚四格角色卡" /> | <img src="docs/images/card-lineup.jpg" width="290" alt="白底六格角色卡" /> | <img src="docs/images/card-outfit.jpg" width="290" alt="套装参考（Outfit reference）角色卡" /> |
 | **4:3** · 档案栏、全身视图、头部研究、细节 | **3:2** · 左侧大特写 + 正面 / 侧面 / 背面全身，浅灰棚拍 | **16:9** · 正面 / 侧面 / 背面全身 + 三个头部角度，纯白背景 | **套装参考**<br>3:2 · 三视图 + 套装拆解 + 色卡；沿用参考套装 |
 
 **套装参考（Outfit reference）**（新增）— 3:2，左侧正面/侧面/背面三视图，右侧套装拆解：隐形人台上的上装正反面、领口/领结/袖口/裙子/袜饰局部、独立鞋履、面料细节与 4–6 色色卡；使用简洁模块标签，不做人体比例、皮肤细节和表情格。它与经典设定表、灰棚四格、白底六格不同，会沿用参考图中的完整套装，而不是经典卡面服装。示例卡使用 Codex 本地生成的合成演示角色。
