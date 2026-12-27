@@ -1,6 +1,6 @@
 {
   "name": "@local/sleepy-character-lab",
-  "version": "2.15.3",
+  "version": "2.16.0",
   "private": true,
   "type": "module",
   "description": "SleepyZone Character Studio — character cards, reusable hair/outfit/shoe/pose asset libraries, and character renders for DeepSeek Harness.",
@@ -12,6 +12,7 @@
   },
   "files": [
     "index.js",
+    "openai-api.js",
     "settings.js",
     "client.js",
     "prompts.js",
@@ -28,6 +29,9 @@
     "README.zh-CN.md",
     "skills"
   ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -59,9 +63,11 @@
     "character-card",
     "ai-art",
     "codex",
+    "chatgpt",
+    "openai",
     "local-first"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.1"
+    "dsh": "^0.4.0-rc.1"
   }
 }

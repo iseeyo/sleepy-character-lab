@@ -14,13 +14,21 @@ export const VERSION = JSON.parse(
 
 export const DEFAULTS = Object.freeze({
   libraryDir: '~/Documents/character-lab',
+  aiProvider: 'codex',
+  chatgptBaseUrl: 'https://api.openai.com/v1',
+  chatgptApiKeyEnv: 'OPENAI_API_KEY',
+  chatgptModel: 'gpt-6.3-astra',
+  chatgptImageModel: 'gpt-image-2.6-flare',
+  chatgptImageSize: 'auto',
+  chatgptImageQuality: 'auto',
+  chatgptInputFidelity: 'auto',
   codexCommand: '',
   codexHome: '~/.codex',
   imageModel: 'gpt-6-sol',
   analysisModel: 'gpt-6-sol',
   imageReasoningEffort: 'low',
   analysisReasoningEffort: 'low',
-  imageTimeoutMs: 240_000,
+  imageTimeoutMs: 600_000,
   analysisTimeoutMs: 180_000,
   profileTimeoutMs: 120_000,
   maxUploadBytes: 20 * 1024 * 1024,
@@ -32,6 +40,9 @@ export const DEFAULTS = Object.freeze({
 })
 
 const EFFORTS = new Set(['low', 'medium', 'high'])
+const AI_PROVIDERS = new Set(['codex', 'openai'])
+const IMAGE_QUALITIES = new Set(['auto', 'low', 'medium', 'high', 'xhigh', 'max', 'standard', 'hd'])
+const INPUT_FIDELITIES = new Set(['auto', 'high', 'low'])
 
 function text(value) {
   return typeof value === 'string' ? value.trim() : ''
@@ -71,6 +82,47 @@ function readEffort(name, value, fallback, errors) {
   return effort
 }
 
+function readChoice(name, value, allowed, fallback, errors) {
+  const chosen = text(value) || fallback
+  if (!allowed.has(chosen)) {
+    errors.push(name + ' 必须是 ' + [...allowed].join(' / '))
+    return fallback
+  }
+  return chosen
+}
+
+function readHttpUrl(name, value, fallback, errors) {
+  const candidate = text(value) || fallback
+  try {
+    const url = new URL(candidate)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('protocol')
+    if (url.username || url.password) throw new Error('credentials')
+  } catch {
+    errors.push(name + ' 必须是有效的 http/https URL')
+    return fallback
+  }
+  return candidate.replace(/\/+$/, '')
+}
+
+function readEnvName(name, value, fallback, errors) {
+  const chosen = text(value) || fallback
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(chosen)) {
+    errors.push(name + ' 必须是有效的环境变量名')
+    return fallback
+  }
+  return chosen
+}
+
+function readImageSize(name, value, fallback, errors) {
+  const chosen = text(value) || fallback
+  if (chosen === 'auto') return chosen
+  const match = /^(\d{2,5})x(\d{2,5})$/.exec(chosen)
+  if (match && Number(match[1]) >= 16 && Number(match[1]) <= 8192
+    && Number(match[2]) >= 16 && Number(match[2]) <= 8192) return chosen
+  errors.push(name + ' 必须是 auto 或 WIDTHxHEIGHT 形式（每边 16–8192）')
+  return fallback
+}
+
 export function resolveSettings(config) {
   const raw = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
   const errors = []
@@ -80,6 +132,24 @@ export function resolveSettings(config) {
   const codexCommand = text(raw.codexCommand) || text(process.env.CODEX_COMMAND)
   const codexHome = path.resolve(
     expandHome(text(raw.codexHome) || text(process.env.CODEX_HOME) || DEFAULTS.codexHome),
+  )
+  const aiProvider = readChoice('aiProvider', raw.aiProvider, AI_PROVIDERS, DEFAULTS.aiProvider, errors)
+  const chatgptBaseUrl = readHttpUrl(
+    'chatgptBaseUrl', raw.chatgptBaseUrl, DEFAULTS.chatgptBaseUrl, errors,
+  )
+  const chatgptApiKeyEnv = readEnvName(
+    'chatgptApiKeyEnv', raw.chatgptApiKeyEnv, DEFAULTS.chatgptApiKeyEnv, errors,
+  )
+  const chatgptModel = text(raw.chatgptModel) || DEFAULTS.chatgptModel
+  const chatgptImageModel = text(raw.chatgptImageModel) || DEFAULTS.chatgptImageModel
+  const chatgptImageSize = readImageSize(
+    'chatgptImageSize', raw.chatgptImageSize, DEFAULTS.chatgptImageSize, errors,
+  )
+  const chatgptImageQuality = readChoice(
+    'chatgptImageQuality', raw.chatgptImageQuality, IMAGE_QUALITIES, DEFAULTS.chatgptImageQuality, errors,
+  )
+  const chatgptInputFidelity = readChoice(
+    'chatgptInputFidelity', raw.chatgptInputFidelity, INPUT_FIDELITIES, DEFAULTS.chatgptInputFidelity, errors,
   )
 
   const imageModel = text(raw.imageModel) || DEFAULTS.imageModel
@@ -124,6 +194,14 @@ export function resolveSettings(config) {
   return Object.freeze({
     version: VERSION,
     libraryDir,
+    aiProvider,
+    chatgptBaseUrl,
+    chatgptApiKeyEnv,
+    chatgptModel,
+    chatgptImageModel,
+    chatgptImageSize,
+    chatgptImageQuality,
+    chatgptInputFidelity,
     codexCommand,
     codexHome,
     imageModel,

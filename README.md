@@ -43,10 +43,10 @@ Unzip the download and open `Ivory-360.html` in a browser. Drag to rotate, or pl
 
 ## Features
 
-- **Character cards**: manage a character list; two-step creation (reference images → profile + generate); multiple reference images of the same character; Codex profile autofill with region-aware names that avoid existing names; four card templates with hover layout previews.
+- **Character cards**: manage a character list; two-step creation (reference images → profile + generate); multiple reference images of the same character; Codex or ChatGPT API profile autofill with region-aware names that avoid existing names; four card templates (Classic, Studio, Lineup, and Outfit reference) with hover layout previews.
 - **Asset library**: parse hair, outfit, shoe, and pose from multiple reference images of the same character; the first image is the primary pose reference; generate white-background assets and store them with JSON indexes; outfits include shoes by default, and a selected shoe can replace the outfit's shoes.
 - **Character renders**: start from a character card or an uploaded image, combine hair / outfit / shoe / pose assets with scene notes, and generate a 3:4 single-character image. Selected asset images are attached as image references, not just text. Recent renders are kept.
-- **Local-first**: no telemetry, no author-hosted server. Generated images and metadata stay in your local library; generation uses your local Codex CLI.
+- **Local-first**: no telemetry, no author-hosted server. Generated images and metadata stay in your local library. Generation uses your local Codex CLI by default, or you can switch to the ChatGPT API and send requests directly to the Base URL you configure.
   The optional **External pose library** panel connects to AI Pose Database's MCP server after a one-time paste of the MCP token value (not the login password, and without a `Bearer` prefix), lets you search and preview poses, and imports a chosen pose as a pose reference. The user does not need to type pose IDs or fields; share codes are generated automatically.
 - **Bilingual UI**: follows the DSH Language setting (`Settings → General → Language`). Chinese and English are supported and switch live; other DSH languages fall back to English. Generation prompts and analysis output follow the same language; user-entered content is not translated.
 - **Persistent workspace**: current tab, character, editor step, asset drafts, render selections, and in-flight generations survive switching to another DSH main panel or session; returning to the studio restores them. A full page reload or DSH restart resets this in-memory workspace state.
@@ -54,8 +54,8 @@ Unzip the download and open `Ivory-360.html` in a browser. Drag to rotate, or pl
 
 ## Requirements
 
-- DeepSeek Harness Desktop 0.3.0-rc.1 or newer
-- Codex CLI installed and logged in, with `codex` on `PATH`
+- DeepSeek Harness Desktop 0.4.0-rc.1 or newer
+- At least one generation backend: Codex CLI installed and logged in with `codex` on `PATH` (default), or the ChatGPT API (`aiProvider: openai`, an API key, and available models)
 - Developed mainly on macOS; Windows and Linux are untested
 
 ## Install
@@ -83,11 +83,11 @@ No npm publish is required. `"private": true` only prevents an npm release; it d
 
 ## Quick start
 
-1. **Character card**: create a character → upload, paste, or Codex-generate multiple reference images of the same character → fill the profile or run **Codex autofill** → choose a card template → generate the card.
+1. **Character card**: create a character → upload, paste, or AI-generate multiple reference images of the same character → fill the profile or run autofill (the button shows the active Codex or ChatGPT API backend) → choose a card template → generate the card.
 2. **Asset library**: add multiple reference images of the same character (the first one is the pose reference; use **Set as primary** to change it) → analyze the four asset types → review descriptions and prompts → generate the asset images.
 3. **Character render**: choose a character card (or upload an image) → pick an outfit (shoes are included) → optionally replace the shoes → add scene, lighting, and style notes → generate.
 
-You can render from an uploaded image without a character card, or from text without assets. Every generation uses the local Codex CLI.
+You can render from an uploaded image without a character card, or from text without assets. Generation uses the local Codex CLI by default; with `aiProvider: openai`, all autofill, analysis, and image generation use the ChatGPT API and Codex is not required.
 
 ## Agent skill
 
@@ -114,16 +114,66 @@ Common fields:
 | Field | Default | Description |
 | --- | --- | --- |
 | `libraryDir` | `~/Documents/character-lab` | Character / asset library root |
+| `aiProvider` | `codex` | Generation backend: `codex` (local Codex CLI) or `openai` (ChatGPT / OpenAI API) |
+| `chatgptBaseUrl` | `https://api.openai.com/v1` | ChatGPT API endpoint including the version path; compatible relays are allowed |
+| `chatgptApiKeyEnv` | `OPENAI_API_KEY` | DSH credential reference / environment variable holding the API key |
+| `chatgptModel` | `gpt-6.3-astra` | ChatGPT API autofill / analysis model |
+| `chatgptImageModel` | `gpt-image-2.6-flare` | ChatGPT API image generation / reference-edit model (faster) |
+| `chatgptImageSize` | `auto` | Image size: `auto` or `WIDTHxHEIGHT`, for example `1536x1024` |
+| `chatgptImageQuality` | `auto` | Image quality: `auto`, `low`, `medium`, `high`, or another value the model supports |
+| `chatgptInputFidelity` | `auto` | Reference fidelity: `auto`, `high`, or `low` (`high` suits the gpt-image-1 family) |
 | `codexCommand` | empty = auto-detect | Codex executable |
 | `imageModel` | `gpt-6-sol` | Image generation model |
 | `analysisModel` | `gpt-6-sol` | Analysis / profile model |
 | `maxUploadBytes` | `20971520` (20 MiB) | Upload limit, shared by client and host |
-| `imageTimeoutMs` | `240000` | Image generation timeout |
+| `imageTimeoutMs` | `600000` | Image generation timeout (10 min; ChatGPT API image generation is usually slower) |
 | `maxRecentRenders` | `8` | Number of recent renders shown |
 | `allowRemoteImageFetch` | `true` | Allow fetching reference images from URLs |
 | `allowLocalImagePaths` | `true` | Allow importing reference images from local paths |
 
 See [cordis.patch.yml](cordis.patch.yml) and [docs/CONFIG-DESIGN.md](docs/CONFIG-DESIGN.md) for the full set. During development, `SCL_LIBRARY_DIR`, `CODEX_COMMAND`, and `CODEX_HOME` are still available as fallbacks.
+
+### Using the ChatGPT API
+
+1. In DSH **Settings → Models**, add an OpenAI provider and enter the API key (stored as the `OPENAI_API_KEY` credential by default), or set `OPENAI_API_KEY` in the launch environment or a DSH-supported `.env`. Change `chatgptApiKeyEnv` to use another credential name.
+2. A default install has **no** `character-lab` row in the profile's `cordis.patch.yml`; the defaults come from this package's bundle patch. To override them, add a row with the same id and name to that profile file. This is a complete working config switched to the ChatGPT API:
+
+   ```yaml
+   - id: character-lab
+     name: '@local/sleepy-character-lab'
+     config:
+       libraryDir: '~/Documents/character-lab'
+       aiProvider: openai
+       chatgptBaseUrl: https://api.openai.com/v1
+       chatgptApiKeyEnv: OPENAI_API_KEY
+       chatgptModel: gpt-6.3-astra
+       chatgptImageModel: gpt-image-2.6-flare
+       chatgptImageSize: auto
+       chatgptImageQuality: auto
+       chatgptInputFidelity: auto
+       codexCommand: ''
+       codexHome: '~/.codex'
+       imageModel: gpt-6-sol
+       analysisModel: gpt-6-sol
+       imageReasoningEffort: low
+       analysisReasoningEffort: low
+       imageTimeoutMs: 600000
+       analysisTimeoutMs: 180000
+       profileTimeoutMs: 120000
+       maxUploadBytes: 20971520
+       maxPromptChars: 8000
+       maxRecentRenders: 8
+       thumbnailMaxSide: 460
+       allowRemoteImageFetch: true
+       allowLocalImagePaths: true
+   ```
+
+   A DSH profile row **replaces the whole config** rather than deep-merging it, so keep every field — or copy the complete config from this package's [cordis.patch.yml](cordis.patch.yml) and change `aiProvider`.
+3. Reload the plugin. The header shows the active backend, and button/progress labels switch from Codex to ChatGPT API.
+
+The ChatGPT API backend covers reference image generation, character cards, character renders, asset images, asset analysis, and profile autofill. Autofill and analysis use Chat Completions with JSON Schema (a compatible relay that rejects `response_format` gets one automatic retry with a plain JSON prompt). Image generation uses the Images API: `/images/generations` without references, and multipart `/images/edits` with references (multiple references are sent in order as `image[]`). The defaults are only a starting point; set `chatgptModel` / `chatgptImageModel` to models available to your account. `chatgptBaseUrl` must include the version path such as `/v1`.
+
+ChatGPT API reference-image edits are slower than text generation. `imageTimeoutMs` now defaults to 600000 (10 minutes) instead of 240000, which may not have been long enough to receive the response. The image model now defaults to the faster `gpt-image-2.6-flare`; if it still times out, raise `imageTimeoutMs` up to 900000 or lower `chatgptImageQuality` to `medium` / `low`. Switch back to `gpt-image-2.6-sunburst` when finer edit quality matters.
 
 ## Data
 
@@ -147,21 +197,25 @@ There is no build step; edit the JS directly:
 
 ```bash
 node --check index.js
+node --check openai-api.js
 node --check client.js
 node --check settings.js
 node --check prompts.js
+npm test
 ```
 
 Reload the plugin or refresh the DSH page after changes. Main files:
 
 | File | Purpose |
 | --- | --- |
-| `index.js` | Host: local library, images, Codex calls, same-origin API |
+| `index.js` | Host: local library, images, provider dispatch (Codex / ChatGPT API), same-origin API |
+| `openai-api.js` | ChatGPT / OpenAI API: Chat Completions (JSON Schema) and Images (generate / edit) |
 | `client.js` | Browser: character list, two-step creation, asset library, character renders |
 | `settings.js` | Plugin config defaults, validation, resolved settings |
 | `prompts.js` | Prompts for cards, references, profile autofill, assets, renders |
 | `profile.schema.json` | Profile autofill output schema |
 | `assets.schema.json` | Asset analysis output schema |
+| `test/` | Node tests for the ChatGPT API, settings, and `/config` (`npm test`) |
 
 Use a clean test library while developing; do not run generation against real character data. Issues and PRs are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first. Do not commit user data, generated images, or third-party assets.
 
@@ -169,8 +223,9 @@ Use a clean test library while developing; do not run generation against real ch
 
 - No telemetry and no author-hosted data collection.
 - Prompts and reference images are sent to your local Codex CLI and its model service when you generate.
+- With the ChatGPT API backend, prompts and reference images go directly to the service at your configured `chatgptBaseUrl`.
 - The optional External pose library sends search/get requests to AI Pose Database's MCP server; the MCP token is stored in this browser's local storage and sent only to that configured endpoint.
-- No API key is stored; generation uses your local Codex login.
+- API keys never enter plugin config: Codex manages its own login, and the ChatGPT API key comes from the DSH credential service or the named environment variable.
 - Adult characters only; no nudity, sexualization, or explicit content.
 - Only use reference images you have the right to use.
 - Reference images sent to Codex are downscaled to at most 1024px JPEG and compressed to under 160 KB (with further downscaling if needed) for reliable image input; the original files in the library are unchanged.

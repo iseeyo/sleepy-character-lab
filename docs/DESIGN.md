@@ -7,6 +7,8 @@
 - 面板 ID：`character-lab`
 - 侧边栏：`角色工坊` / `Character Studio`
 
+> 2026-12-25：2.16.0 新增直接 ChatGPT API 后端（`aiProvider: openai`）。本文以默认的 Codex 后端为例；ChatGPT API 复用同一套提示词、schema 和本地库数据，设置与支持范围见 README 的「使用 ChatGPT API」和 `docs/CONFIG-DESIGN.md`。
+
 ---
 
 ## 1. 定位
@@ -30,7 +32,7 @@
 - 卡面模板：经典设定表（4:3）/ 灰棚四格（3:2）/ 白底六格（16:9）；三套统一使用经典卡面服装（素色运动内衣 + 平角短裤，赤足），服装选择后续再做
 - 素材库：发型 / 服装 / 鞋履 / 姿势四类，白底素材图；服装素材保留整套造型的鞋履，鞋履另存一份用于替换；一次解析可放多张同一角色参考图
 - 素材库存 `~/Documents/character-lab/library/`
-- 使用本机 Codex CLI：文本、视觉解析和图片生成
+- 默认使用本机 Codex CLI 做文本、视觉解析和图片生成；`aiProvider: openai` 时改用 ChatGPT API（同一套提示词和 schema）
 - 只支持成年角色；不生成裸露、性化内容
 
 ### 不做什么
@@ -438,7 +440,7 @@ Host 只把“当前为空且结果非空”的字段合并回去。
 
 ---
 
-## 8. Codex 调用
+## 8. Codex / ChatGPT API 调用
 
 ### 8.1 图片生成（有 / 无参考图）
 
@@ -452,7 +454,7 @@ codex exec -m gpt-6-sol
 - 角色卡、素材图始终带参考图
 - Codex 参考图不带附件
 - 从输出路径或 `~/.codex/generated_images` 找最新图片
-- 240 秒超时
+- 600 秒超时
 
 ### 8.2 文本 / 视觉 JSON 解析
 
@@ -469,6 +471,18 @@ codex exec -m gpt-6-sol
 - 基本信息补全：`profile.schema.json`，120 秒
 - 素材解析：`assets.schema.json`，180 秒；多张参考图一起作为 `-i`
 - Schema 运行时复制到临时目录，兼容打包
+
+### 8.3 直接 ChatGPT / OpenAI API 后端
+
+`aiProvider: openai` 时，Host 不再启动子进程：
+
+- 补全 / 解析：`POST <chatgptBaseUrl>/chat/completions`，文本 + 参考图 data URL，`response_format` 使用 `json_schema`（strict）；兼容接口拒绝 `response_format` 时自动降级重试一次普通 JSON 提示
+- 生图（无参考图）：`POST <chatgptBaseUrl>/images/generations`（JSON）
+- 生图（有参考图）：`POST <chatgptBaseUrl>/images/edits`（multipart；单张用 `image`，多张用 `image[]`）
+- 图像结果兼容 `b64_json` 和 `url` 两种响应；按文件头识别 PNG / JPG / WebP
+- API Key 不写入 config：从 DSH `credentials` 服务按 `chatgptApiKeyEnv` 解析，服务缺失时才直接读同名环境变量
+- 直接 Image API 前由 `buildApiImagePrompt` 去掉 Codex worker 外层，保留共用的参考图规则、安全规则和提示词正文
+- 超时沿用 `imageTimeoutMs` / `analysisTimeoutMs` / `profileTimeoutMs`；模型名与尺寸 / 质量 / 输入保真度在 `settings.js` 校验
 
 ---
 

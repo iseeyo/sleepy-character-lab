@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef, useCallback } = React
 
     const NS = 'characterLab'
-    const CLIENT_VERSION = '2.15.3'
+    const CLIENT_VERSION = '2.16.0'
     const PANEL_ID = 'character-lab'
     const API = '/plugin/sleepy-character-lab/api'
     const MAX_REFERENCE_IMAGES = 6
@@ -16,14 +16,22 @@ window.__ModuleLoader__.load({
     const DEFAULT_SETTINGS = {
       version: CLIENT_VERSION,
       libraryDir: '~/Documents/character-lab',
+      aiProvider: 'codex',
+      providerLabel: 'Codex',
+      chatgptKeyConfigured: false,
       maxUploadBytes: 20 * 1024 * 1024,
-      imageTimeoutMs: 240000,
+      imageTimeoutMs: 600000,
       analysisTimeoutMs: 180000,
       profileTimeoutMs: 120000,
       maxRecentRenders: 8,
       thumbnailMaxSide: 460,
       allowRemoteImageFetch: true,
       allowLocalImagePaths: true,
+    }
+
+    function providerName(settings) {
+      if (settings?.providerLabel) return settings.providerLabel
+      return settings?.aiProvider === 'openai' ? 'ChatGPT API' : 'Codex'
     }
 
     function formatBytes(bytes) {
@@ -499,6 +507,22 @@ window.__ModuleLoader__.load({
       '选中的素材图片路径不合法：': 'Selected asset image path is invalid: ',
       '选中的素材图片不存在：': 'Selected asset image not found: ',
       'Codex 没有返回结果': 'Codex returned no result',
+      'AI 生成': 'AI generated',
+      'ChatGPT API 生成': 'ChatGPT API generated',
+      'ChatGPT API 正在解析参考图…': 'ChatGPT API is analyzing reference images…',
+      'ChatGPT API 正在解析，通常 20–40 秒。': 'ChatGPT API is analyzing; this usually takes 20–40 seconds.',
+      'ChatGPT API 正在生成角色图…': 'ChatGPT API is generating a character render…',
+      'ChatGPT API 正在生成参考图…': 'ChatGPT API is generating a reference image…',
+      'ChatGPT API 正在生成角色卡…': 'ChatGPT API is generating a character card…',
+      'ChatGPT API 生成参考图通常需要 30–90 秒。': 'ChatGPT API usually takes 30–90 seconds to generate a reference image.',
+      'ChatGPT API 补全': 'Fill in with ChatGPT API',
+      'ChatGPT API 参考图片和提示词，只补全空白项，按地区生成姓名。': 'ChatGPT API uses the reference images and prompt to fill only empty fields and names the character for their region.',
+      'ChatGPT API 没有返回结果': 'ChatGPT API returned no result',
+      'ChatGPT API 没有返回图片': 'ChatGPT API returned no image',
+      'ChatGPT API 没有返回有效的 JSON': 'ChatGPT API did not return valid JSON',
+      'ChatGPT API 请求超时': 'ChatGPT API request timed out',
+      'ChatGPT API 图片生成超时': 'ChatGPT API image generation timed out',
+      'ChatGPT API 图片生成失败': 'ChatGPT API image generation failed',
       '请先填写角色提示词': 'Enter a character prompt first',
       '请填写图片路径': 'Enter an image path',
       '图片路径不合法': 'Invalid image path',
@@ -754,6 +778,7 @@ window.__ModuleLoader__.load({
       .scl-brand small { font-size: 10px; font-weight: 500; letter-spacing: .055em; color: var(--quiet); }
       .scl-state { justify-self: end; color: var(--quiet); font-size: 12px; gap: 16px; }
       .scl-version { color: var(--muted); font-size: 11px; padding-right: 16px; border-right: 1px solid var(--line); }
+      .scl-provider { color: var(--accent); font-size: 11px; font-weight: 600; padding-right: 12px; border-right: 1px solid var(--line); }
       .scl-save::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #2ab58b; }
       .scl-save.assets::before { background: var(--accent); }
       .scl-save.saving::before { background: #dea03f; }
@@ -1313,7 +1338,7 @@ window.__ModuleLoader__.load({
         .scl-render-page .scl-col:first-child .scl-generate { display: none; }
       }
       @container studio (max-width: 1000px) {
-        .scl-version { display: none; }
+        .scl-version, .scl-provider { display: none; }
         .scl-shell { padding-inline: 22px; }
         .scl-workbench { gap: 14px; }
         .scl-steps { gap: 6px; }
@@ -1912,7 +1937,7 @@ window.__ModuleLoader__.load({
       }, h('path', { d: paths[name] }))
     }
 
-    function StudioHeader({ tab, onChange, version, saveState, assetCount, onRefresh = () => {}, refreshing = false }) {
+    function StudioHeader({ tab, onChange, version, saveState, assetCount, onRefresh = () => {}, refreshing = false, provider = 'Codex' }) {
       const saved = saveState === 'error' ? '保存失败' : saveState === 'saving' ? '保存中…' : '已保存'
       return h('header', { className: 'scl-topbar' },
         h('div', { className: 'scl-brand', title: 'SleepyZone Character Studio v' + version },
@@ -1933,6 +1958,7 @@ window.__ModuleLoader__.load({
           ),
         ),
         h('div', { className: 'scl-state' },
+          h('span', { className: 'scl-provider', title: provider }, provider),
           h(IconBtn, {
             label: refreshing ? '正在刷新…' : '刷新本地库',
             icon: 'refresh',
@@ -2693,7 +2719,7 @@ window.__ModuleLoader__.load({
         }
         if (busy) return
         setAnalyzing(true)
-        notify('Codex 正在解析参考图…', 9000)
+        notify(providerName(settings) + ' 正在解析参考图…', 9000)
         try {
           const response = await fetch(API + '/assets/analyze', {
             method: 'POST',
@@ -2944,7 +2970,7 @@ window.__ModuleLoader__.load({
           onClick: analyze,
         }, h(Icon, { name: 'spark' }), analyzing ? '解析中…' : '解析参考图'),
         h('p', { className: 'scl-hint' },
-          !refIds.length ? '先上传或抓取一张参考图；可以一次放多张。' : analyzing ? 'Codex 正在解析，通常 20–40 秒。' : '解析约 20–40 秒；同一角色的多张图会一起解析。',
+          !refIds.length ? '先上传或抓取一张参考图；可以一次放多张。' : analyzing ? providerName(settings) + ' 正在解析，通常 20–40 秒。' : '解析约 20–40 秒；同一角色的多张图会一起解析。',
         ),
       )
 
@@ -3418,7 +3444,7 @@ window.__ModuleLoader__.load({
           lang: promptLanguage(),
         })
         setGenerating(true)
-        notify('Codex 正在生成角色图…', 8000)
+        notify(providerName(settings) + ' 正在生成角色图…', 8000)
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), Math.max(30_000, settings.imageTimeoutMs + 60_000))
         try {
@@ -3716,7 +3742,7 @@ window.__ModuleLoader__.load({
                 generating
                   ? h('div', { className: 'scl-preview-empty' },
                       h('span', { className: 'scl-loader' }),
-                      h('p', null, 'Codex 正在生成角色图…'),
+                      h('p', null, providerName(settings) + ' 正在生成角色图…'),
                       h('p', null, '通常需要 30–90 秒，请不要关闭页面。'),
                     )
                   : activeRender
@@ -4102,7 +4128,7 @@ window.__ModuleLoader__.load({
       const busy = generating || uploading || generatingReference || completing || importing
       const isEditor = tab === 'card' && view === 'editor' && Boolean(selected)
       const referenceSourceLabel = selected?.referenceSource === 'generated'
-        ? 'Codex 生成'
+        ? 'AI 生成'
         : selected?.referenceSource === 'path'
           ? '本地路径'
           : selected?.referenceSource === 'upload'
@@ -4316,7 +4342,7 @@ window.__ModuleLoader__.load({
           return
         }
         setGeneratingReference(true)
-        notify('Codex 正在生成参考图…', 9000)
+        notify(providerName(settings) + ' 正在生成参考图…', 9000)
         try {
           const response = await fetch(API + '/reference/generate', {
             method: 'POST',
@@ -4402,7 +4428,7 @@ window.__ModuleLoader__.load({
         }
         const prompt = prompts.buildCardPrompt(selected.profile, selected.notes, cardTemplate, promptLanguage())
         setGenerating(true)
-        notify('Codex 正在生成角色卡…', 8000)
+        notify(providerName(settings) + ' 正在生成角色卡…', 8000)
         try {
           const response = await fetch(API + '/generate', {
             method: 'POST',
@@ -4416,7 +4442,7 @@ window.__ModuleLoader__.load({
               const data = await response.json()
               if (data?.error?.message) message = data.error.message
               if (data?.error?.detail) {
-                console.error('Codex generation detail:', data.error.detail)
+                console.error('Generation detail:', data.error.detail)
                 message += '：' + String(data.error.detail).slice(-400)
               }
             } catch (e) {}
@@ -4568,7 +4594,7 @@ window.__ModuleLoader__.load({
                 className: 'scl-mode-tab', 'aria-pressed': refMode === 'generate',
                 disabled: busy,
                 onClick: () => setRefMode('generate'),
-              }, 'Codex 生成'),
+              }, providerName(settings) + ' 生成'),
               settings.allowLocalImagePaths
                 ? h('button', {
                     type: 'button',
@@ -4598,7 +4624,7 @@ window.__ModuleLoader__.load({
                       disabled: busy || !refPrompt.trim(),
                       onClick: generateReference,
                     }, generatingReference ? '生成中…' : '生成参考图'),
-                    h('p', { className: 'scl-hint' }, 'Codex 生成参考图通常需要 30–90 秒。'),
+                    h('p', { className: 'scl-hint' }, providerName(settings) + ' 生成参考图通常需要 30–90 秒。'),
                   )
                 : settings.allowLocalImagePaths
                   ? h('div', null,
@@ -4722,7 +4748,7 @@ window.__ModuleLoader__.load({
                 h(Btn, {
                   icon: 'spark', onClick: completeProfile,
                   disabled: busy || !selected,
-                }, completing ? '补全中…' : 'Codex 补全'),
+                }, completing ? '补全中…' : providerName(settings) + ' 补全'),
               ),
             ),
             h('div', { className: 'scl-fields' },
@@ -4744,7 +4770,7 @@ window.__ModuleLoader__.load({
                 }),
               ),
             ),
-            h('p', { className: 'scl-hint' }, 'Codex 参考图片和提示词，只补全空白项，按地区生成姓名。'),
+            h('p', { className: 'scl-hint' }, providerName(settings) + ' 参考图片和提示词，只补全空白项，按地区生成姓名。'),
           ),
         ),
         h('div', { className: 'scl-col scl-sticky' },
@@ -4807,7 +4833,7 @@ window.__ModuleLoader__.load({
               generating
                 ? h('div', { className: 'scl-preview-empty' },
                     h('span', { className: 'scl-loader' }),
-                    h('p', null, 'Codex 正在生成角色卡…'),
+                    h('p', null, providerName(settings) + ' 正在生成角色卡…'),
                     h('p', null, '通常需要 30–90 秒，请不要关闭页面。'),
                   )
                 : card
@@ -4857,7 +4883,10 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'scl-root', ref: root },
         h('style', null, CSS),
         h('div', { className: 'scl-shell' },
-          h(StudioHeader, { tab, onChange: setTab, version: settings.version, saveState, assetCount, onRefresh: refreshFromDisk, refreshing }),
+          h(StudioHeader, {
+            tab, onChange: setTab, version: settings.version, saveState, assetCount,
+            onRefresh: refreshFromDisk, refreshing, provider: providerName(settings),
+          }),
           tab === 'card' && (isEditor ? renderEditor() : renderList()),
           h('div', { className: 'scl-assets-page', style: { display: tab === 'assets' ? 'block' : 'none' } },
             h(AssetBoundary, null, h(AssetsPage, { notify, onCount: setAssetCount, active: tab === 'assets', settings })),

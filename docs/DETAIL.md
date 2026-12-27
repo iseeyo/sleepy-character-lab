@@ -2,7 +2,7 @@
 
 SleepyZone Character Studio（角色工坊）在 DeepSeek Harness 里做三件事：
 
-1. **角色卡**：管理角色列表；新建角色时支持上传参考图、用 Codex 生成参考图，或直接输入本地图片路径；补全基本信息，再生成角色卡。
+1. **角色卡**：管理角色列表；新建角色时支持上传参考图、用 Codex 或 ChatGPT API 生成参考图，或直接输入本地图片路径；补全基本信息，再生成角色卡。
 2. **素材库**：从参考图拆出发型、服装、鞋履、姿势四类素材，生成白底素材图并入库；服装和鞋履分库存放，服装素材图保留整套造型的鞋履，鞋履可单独用于替换。
 3. **角色图**：选一张角色卡或上传图片，配上素材和其他信息，生成一张新的角色图。
 
@@ -27,7 +27,7 @@ SleepyZone Character Studio（角色工坊）在 DeepSeek Harness 里做三件�
 参考图必填，可多张（最多 6 张）；三种来源：
 
 - **上传**：拖入、粘贴或选择 PNG / JPG / WebP，20 MB 内；同一角色可多选。
-- **Codex 生成**：输入角色提示词，例如「日本女性，28 岁，齐颈短发，摄影师，米色背景，全身正面参考图」；Codex 生成一张干净的身份参考图。
+- **AI 生成**：输入角色提示词，例如「日本女性，28 岁，齐颈短发，摄影师，米色背景，全身正面参考图」；当前生成后端（Codex 或 ChatGPT API）生成一张干净的身份参考图。
 - **本地路径**：输入绝对路径、`~/...` 或 `file://` 路径；Host 读取后复制进本地库。
 
 多张参考图会一起作为角色身份依据。设置后点「下一步：基本信息」。
@@ -35,7 +35,7 @@ SleepyZone Character Studio（角色工坊）在 DeepSeek Harness 里做三件�
 ### 新建角色：第二步 基本信息 + 生成
 
 - 8 个字段：姓名、性别、年龄、地区、身高、职业、爱好、性格
-- **Codex 补全**：完全由 Codex 生成，只补空字段，不覆盖已填内容
+- **补全（Codex / ChatGPT API）**：完全由当前生成后端生成，只补空字段，不覆盖已填内容
 - 补全时会参考第一步的参考图提示词和多张参考图作为背景知识；名称仍按地区文化生成
 - 第二步顶部有「← 上一步：参考图 / 生成角色卡 →」
 - 姓名按地区文化生成：地区填「日本」→ 日式姓名；填「成都 / 中国」→ 中文姓名；填「巴黎 / 法国」→ 法文名；填「纽约 / 美国」→ 英文名
@@ -126,7 +126,7 @@ SleepyZone Character Studio（角色工坊）在 DeepSeek Harness 里做三件�
 
 最近生成最多显示 8 张；生成记录存在 `library.json` 的 `renders` 里，图片存在 `images/`。
 
-传给 Codex 的参考图会先缩到最长边 1024px 的 JPEG，并压缩到 160KB 以内（必要时继续缩小；原始文件不变），避免大尺寸或大体积参考图触发 Codex 图片输入断流。多格拼图以最左侧第一格作为姿势主参考，其他格只用于确认发型、服装和鞋履细节。姿势素材如果是自拍/对镜自拍，会保留一部中性、无品牌、无文字、无屏幕内容的手机模型作为姿势道具；姿势解析会在 pose.fields.selfie 标记是/否。头发、服装、鞋履素材仍会忽略手机。
+传给 Codex 的参考图会先缩到最长边 1024px 的 JPEG，并压缩到 160KB 以内（必要时继续缩小；原始文件不变），避免大尺寸或大体积参考图触发 Codex 图片输入断流；ChatGPT API 路径直接把原图作为 JSON `image_url` 或 multipart `image` 参考发送（仍受上传上限约束）。多格拼图以最左侧第一格作为姿势主参考，其他格只用于确认发型、服装和鞋履细节。姿势素材如果是自拍/对镜自拍，会保留一部中性、无品牌、无文字、无屏幕内容的手机模型作为姿势道具；姿势解析会在 pose.fields.selfie 标记是/否。头发、服装、鞋履素材仍会忽略手机。
 
 ## 本地数据
 
@@ -200,7 +200,7 @@ SleepyZone Character Studio（角色工坊）在 DeepSeek Harness 里做三件�
 
 ## 生成方式
 
-角色卡、参考图、素材图都走本机 Codex CLI：
+默认走本机 Codex CLI；把 `aiProvider` 设为 `openai` 后，角色卡、参考图、素材图、素材解析和资料补全改走 ChatGPT API：
 
 - 需要本机已安装并登录 Codex CLI，`codex` 在 PATH 中
 - 角色卡：一次一张，通常 30–90 秒
@@ -208,7 +208,8 @@ SleepyZone Character Studio（角色工坊）在 DeepSeek Harness 里做三件�
 - 基本信息补全：通常 20–40 秒
 - 素材库：解析 20–40 秒，每张素材图 30–90 秒
 - 生成时请保持页面打开
-- 不保存 API Key；不把图片上传到第三方图床
+- ChatGPT API 配置在 `settings.js`：`chatgptBaseUrl`、`chatgptApiKeyEnv`、`chatgptModel`、`chatgptImageModel`、`chatgptImageSize`、`chatgptImageQuality`、`chatgptInputFidelity`；密钥从 DSH 凭据服务或同名环境变量读取
+- API Key 不写入插件配置；不把图片上传到第三方图床
 
 ## 修改提示词
 
@@ -219,12 +220,13 @@ SleepyZone Character Studio（角色工坊）在 DeepSeek Harness 里做三件�
 | 角色卡字段 | `PROFILE_FIELDS` |
 | 角色卡版式、妆发、用光 | `buildCardPrompt` |
 | 参考图生成 | `buildReferencePrompt`、`buildReferenceCodexInstruction` |
+| 直接 Image API 的参考 / 安全规则 | `buildApiImagePrompt`（去掉 Codex worker 外层，保留共用提示词正文） |
 | 基本信息补全 | `buildProfileCompletePrompt`、`profile.schema.json` |
 | 素材类型和字段 | `ASSET_TYPES`、`ASSET_FIELD_DEFS` |
 | 素材解析 | `buildAssetAnalysisPrompt`、`assets.schema.json` |
 | 素材图 | `buildAssetImagePrompt`、`buildAssetCodexInstruction` |
 
-模型名称与思考强度在 `index.js` 的 Codex 调用参数里。
+Codex 的模型名称与思考强度来自 `imageModel`、`analysisModel`、`imageReasoningEffort`、`analysisReasoningEffort`；ChatGPT API 的模型来自 `chatgptModel` 与 `chatgptImageModel`。两者都在 `settings.js` 的配置里校验。
 
 ## 边界
 

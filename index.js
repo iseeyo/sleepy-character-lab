@@ -9,7 +9,7 @@
  *
  * The browser cannot read arbitrary file:// URLs, so this Host half exposes a
  * small same-origin API for the draft, generated cards and Codex CLI image
- * generation.
+ * generation as well as direct ChatGPT API generation.
  */
 import { constants as fsConstants } from 'node:fs'
 import { spawn } from 'node:child_process'
@@ -23,6 +23,7 @@ import {
   ASSET_TYPES,
   CARD_TEMPLATES,
   blankProfile,
+  buildApiImagePrompt,
   buildAssetAnalysisPrompt,
   buildAssetCodexInstruction,
   buildAssetImagePrompt,
@@ -36,6 +37,11 @@ import {
   profileFromTemplate,
 } from './prompts.js'
 import { codexEnvironment, configureSettings, formatBytes, getSettings } from './settings.js'
+import {
+  chatGptKeyStatus,
+  generateChatGptImage,
+  runChatGptJsonCompletion,
+} from './openai-api.js'
 
 const API = '/plugin/sleepy-character-lab/api'
 const MAX_JSON_BODY = 8 * 1024 * 1024
@@ -64,11 +70,24 @@ let generatingAsset = false
 let completingProfile = false
 let generatingReference = false
 let rendering = false
+let pluginContext = null
 
 function expandHome(value) {
   if (value === '~') return os.homedir()
   if (value.startsWith('~/')) return path.join(os.homedir(), value.slice(2))
   return value
+}
+
+function aiProviderLabel(settings = getSettings()) {
+  return settings.aiProvider === 'openai' ? 'ChatGPT API' : 'Codex'
+}
+
+function chatGptCredentials() {
+  try {
+    return pluginContext?.get?.('credentials') || null
+  } catch {
+    return null
+  }
 }
 
 function readReferenceImageIds(value) {
@@ -654,6 +673,19 @@ async function prepareCodexReferenceFiles(referenceFiles, workdir) {
 
 async function generateImageBytes(instruction, referenceFiles = []) {
   const settings = getSettings()
+  if (settings.aiProvider !== 'openai') {
+    return generateCodexImageBytes(instruction, referenceFiles)
+  }
+  return generateChatGptImage({
+    prompt: buildApiImagePrompt(instruction),
+    referenceFiles,
+    settings,
+    credentials: chatGptCredentials(),
+  })
+}
+
+async function generateCodexImageBytes(instruction, referenceFiles = []) {
+  const settings = getSettings()
   const root = generatedRoot()
   await fs.mkdir(root, { recursive: true })
   const workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'sleepy-character-lab-codex-'))
@@ -697,7 +729,7 @@ async function generateImageBytes(instruction, referenceFiles = []) {
   }
 }
 
-async function generateWithCodex(prompt, referenceImageIds) {
+async function generateWithReferenceImages(prompt, referenceImageIds) {
   const ids = Array.isArray(referenceImageIds) ? referenceImageIds : [referenceImageIds]
   const references = []
   for (const id of ids) {
@@ -745,6 +777,24 @@ const PROFILE_LIMITS = {
 }
 
 async function runJsonCompletion(prompt, schemaName, timeoutMs, referenceFiles = []) {
+  const settings = getSettings()
+  if (settings.aiProvider !== 'openai') {
+    return runCodexJsonCompletion(prompt, schemaName, timeoutMs, referenceFiles)
+  }
+  const schema = JSON.parse(await fs.readFile(new URL('./' + schemaName, import.meta.url), 'utf8'))
+  const textValue = await runChatGptJsonCompletion({
+    prompt,
+    schemaName,
+    schema,
+    referenceFiles,
+    timeoutMs,
+    settings,
+    credentials: chatGptCredentials(),
+  })
+  return parseJsonLoose(textValue, 'ChatGPT API')
+}
+
+async function runCodexJsonCompletion(prompt, schemaName, timeoutMs, referenceFiles = []) {
   const settings = getSettings()
   const workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'sleepy-character-lab-json-'))
   const outFile = path.join(workdir, 'result.json')
@@ -1313,7 +1363,7 @@ function normalizeAssetAnalysis(raw) {
   return result
 }
 
-function parseJsonLoose(text) {
+function parseJsonLoose(text, label = aiProviderLabel()) {
   const trimmed = String(text || '').trim()
   const fenced = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim()
   try {
@@ -1330,7 +1380,7 @@ function parseJsonLoose(text) {
       // Fall through to the error.
     }
   }
-  throw httpError(502, 'Codex 没有返回有效的 JSON')
+  throw httpError(502, label + ' 没有返回有效的 JSON')
 }
 
 async function analyzeAssetReference(referenceImageIds, lang = 'zh') {
@@ -1343,44 +1393,13 @@ async function analyzeAssetReference(referenceImageIds, lang = 'zh') {
     sources.push(source)
   }
   if (!sources.length) throw httpError(400, '至少需要一张参考图')
-  const workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'sleepy-character-lab-assets-'))
-  const outFile = path.join(workdir, 'analysis.json')
-  const schemaSource = await fs.readFile(new URL('./assets.schema.json', import.meta.url), 'utf8')
-  const schemaPath = path.join(workdir, 'assets.schema.json')
-  await fs.writeFile(schemaPath, schemaSource)
-  const command = await resolveCodexCommand()
-  const preparedSources = await prepareCodexReferenceFiles(sources, workdir)
-  const args = [
-    'exec',
-    '-m', settings.analysisModel,
-    '-c', 'model_reasoning_effort="' + settings.analysisReasoningEffort + '"',
-    '--skip-git-repo-check',
-    '--ephemeral',
-    '-s', 'read-only',
-    '-C', workdir,
-    ...preparedSources.flatMap((source) => ['-i', source.file]),
-    '--output-schema', schemaPath,
-    '-o', outFile,
-    '--', buildAssetAnalysisPrompt(lang),
-  ]
-  try {
-    await runProcess(command, args, {
-      cwd: workdir,
-      env: codexEnvironment(settings),
-      timeoutMs: settings.analysisTimeoutMs,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    let text
-    try {
-      text = await fs.readFile(outFile, 'utf8')
-    } catch {
-      throw httpError(502, 'Codex 没有返回解析结果')
-    }
-    return normalizeAssetAnalysis(parseJsonLoose(text))
-  } finally {
-    await fs.rm(workdir, { recursive: true, force: true }).catch(() => {})
-  }
+  const analysis = await runJsonCompletion(
+    buildAssetAnalysisPrompt(lang),
+    'assets.schema.json',
+    settings.analysisTimeoutMs,
+    sources,
+  )
+  return normalizeAssetAnalysis(analysis)
 }
 
 function pngSize(bytes) {
@@ -1667,6 +1686,7 @@ async function handleAssetRoute(req, res, sub) {
 
 export function apply(ctx, config) {
   configureSettings(config)
+  pluginContext = ctx
   ctx.inject(['webServer'], (webCtx) => {
     const route = {
       kind: 'prefix',
@@ -1707,6 +1727,8 @@ export function apply(ctx, config) {
           if (imageId) return await handleImage(req, res, imageId)
 
           if (req.method === 'GET' && sub === '/health') {
+            const settings = getSettings()
+            const chatgptKeyConfigured = await chatGptKeyStatus(settings, chatGptCredentials())
             return sendJson(res, 200, {
               ok: true,
               busy: generating,
@@ -1717,17 +1739,31 @@ export function apply(ctx, config) {
               rendering,
               libraryDir: libraryDir(),
               assetsDir: assetsRoot(),
-              command: await resolveCodexCommand(),
-              version: getSettings().version,
-              model: getSettings().imageModel,
-              analysisModel: getSettings().analysisModel,
+              command: settings.aiProvider === 'codex' ? await resolveCodexCommand() : '',
+              version: settings.version,
+              provider: settings.aiProvider,
+              providerLabel: aiProviderLabel(settings),
+              chatgptKeyConfigured,
+              model: settings.aiProvider === 'openai' ? settings.chatgptImageModel : settings.imageModel,
+              analysisModel: settings.aiProvider === 'openai' ? settings.chatgptModel : settings.analysisModel,
             })
           }
           if (req.method === 'GET' && sub === '/config') {
             const settings = getSettings()
+            const chatgptKeyConfigured = await chatGptKeyStatus(settings, chatGptCredentials())
             return sendJson(res, 200, {
               version: settings.version,
               libraryDir: settings.libraryDir,
+              aiProvider: settings.aiProvider,
+              providerLabel: aiProviderLabel(settings),
+              chatgptBaseUrl: settings.chatgptBaseUrl,
+              chatgptApiKeyEnv: settings.chatgptApiKeyEnv,
+              chatgptModel: settings.chatgptModel,
+              chatgptImageModel: settings.chatgptImageModel,
+              chatgptImageSize: settings.chatgptImageSize,
+              chatgptImageQuality: settings.chatgptImageQuality,
+              chatgptInputFidelity: settings.chatgptInputFidelity,
+              chatgptKeyConfigured,
               imageModel: settings.imageModel,
               analysisModel: settings.analysisModel,
               imageTimeoutMs: settings.imageTimeoutMs,
@@ -1830,7 +1866,7 @@ export function apply(ctx, config) {
             }
             generating = true
             try {
-              const image = await generateWithCodex(prompt, referenceImageIds)
+              const image = await generateWithReferenceImages(prompt, referenceImageIds)
               res.writeHead(200, {
                 'content-type': image.mime,
                 'cache-control': 'no-store',

@@ -6,7 +6,7 @@ Thanks for taking a look. This is a small, opinionated project; keep changes foc
 
 - Describe the problem and the smallest change that fixes it.
 - Do not commit user data, generated images, API keys, credentials, or third-party assets.
-- Run `node --check index.js && node --check client.js && node --check prompts.js` before opening a PR.
+- Run `node --check index.js && node --check openai-api.js && node --check client.js && node --check prompts.js` and `npm test` before opening a PR.
 - Keep the plugin installable as a local DSH bundle; do not add a build step without discussion.
 
 ## Contribution license

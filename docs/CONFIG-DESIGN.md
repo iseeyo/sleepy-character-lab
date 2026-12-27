@@ -2,6 +2,8 @@
 
 > 设计稿。P0 已落地：`settings.js`、`GET /config`、客户端配置消费、上传/超时/能力开关；P1 的 UI 文案、prompt 拆分和额外排除项尚未做。  
 > 目标：把“随产品发布的内容”和“每个安装可调的环境”分开，避免发布后还靠改源码、环境变量或手改数据目录。
+>
+> 2.16.0 增补：`aiProvider`（`codex` / `openai`）以及 `chatgptBaseUrl`、`chatgptApiKeyEnv`、`chatgptModel`、`chatgptImageModel`、`chatgptImageSize`、`chatgptImageQuality`、`chatgptInputFidelity`。API Key 本身仍不进配置：按 `chatgptApiKeyEnv` 从 DSH `credentials` 服务解析，服务缺失时才读同名环境变量；补全 / 解析 / 生图统一经 `openai-api.js` 访问 Chat Completions 与 Images API。
 
 ## 结论
 
@@ -44,7 +46,7 @@ P0 已补上：`apply(ctx, config)` 会读取并校验 `config`，`cordis.patch.
 | 数据路径 | `~/Documents/character-lab`、`library/`、`images/` | `index.js`、`client.js` 文案、README | 默认值进 L1；根目录进 L2 |
 | Codex 命令 | 查找路径、`codex exec`、`-s read-only`、`--ephemeral` | `index.js` | 命令/安全参数 L1；可执行文件路径 L2 |
 | 模型 | `gpt-6-sol`、`model_reasoning_effort="low"` | `index.js` | 默认 L1；值 L2 |
-| 超时 | 生成 240s、解析 180s、补全 120s、客户端 300s | `index.js`、`client.js` | 默认 L1；值 L2 |
+| 超时 | 生成 600s、解析 180s、补全 120s、客户端 300s | `index.js`、`client.js` | 默认 L1；值 L2 |
 | 上传/请求上限 | 宿主图片 25MB、客户端 20MB、JSON 8MB、prompt 6000 字符 | `index.js`、`client.js` | 统一默认 L1；公开上限 L2 |
 | 角色字段上限 | `PROFILE_LIMITS` 各字段长度 | `index.js` | L1（数据契约） |
 | 素材类型 | hair / outfit / shoe / pose，字段定义 | `prompts.js` | L1（数据契约 + UI 元数据） |
@@ -66,7 +68,7 @@ P0 已补上：`apply(ctx, config)` 会读取并校验 `config`，`cordis.patch.
 发布前应先解决：
 
 1. **上传上限不一致**：客户端 20 MiB，宿主 25 MiB，文档写 20 MiB。建议统一为 **20 MiB**，或统一为 25 MiB 并同步 UI/README；只能有一个来源。
-2. **客户端超时大于宿主**：客户端 300s，宿主 240s。应由宿主超时派生客户端超时（例如 `imageTimeoutMs + 60_000`），不要两边各写一个数。
+2. **客户端超时大于宿主**：客户端 300s，宿主 600s。应由宿主超时派生客户端超时（例如 `imageTimeoutMs + 60_000`），不要两边各写一个数。
 3. **版本号三处**：`package.json`、`CLIENT_VERSION`、`/health` 都没有统一；卡面品牌已统一为 `CHARACTER STUDIO`（v2.8.3）。
 4. **日期固定 `zh-CN`**：英文 UI 下日期仍是中文格式。
 5. **路径文案硬编码**：加载空态直接写 `~/Documents/character-lab`，改数据目录后文案不跟着变。
@@ -165,7 +167,7 @@ locale/
 export const Config = z.object({
   libraryDir: z.string().default('~/Documents/character-lab'),
   imageModel: z.string().default('gpt-6-sol'),
-  imageTimeoutMs: z.number().min(30_000).max(900_000).default(240_000),
+  imageTimeoutMs: z.number().min(30_000).max(900_000).default(600_000),
   // ...
 })
 
@@ -185,7 +187,7 @@ export function apply(ctx, config) {
         libraryDir: ~/Documents/character-lab
         imageModel: gpt-6-sol
         analysisModel: gpt-6-sol
-        imageTimeoutMs: 240000
+        imageTimeoutMs: 600000
         analysisTimeoutMs: 180000
         maxUploadBytes: 20971520
         allowRemoteImageFetch: true
@@ -205,7 +207,7 @@ export function apply(ctx, config) {
 | `analysisModel` | string | `gpt-6-sol` | 素材解析/资料补全 | 可选 | P0 |
 | `imageReasoningEffort` | `low`/`medium`/`high` | `low` | 图片生成 effort | 否 | P0 |
 | `analysisReasoningEffort` | `low`/`medium`/`high` | `low` | 文本/视觉解析 effort | 否 | P0 |
-| `imageTimeoutMs` | number | `240000` | 图片生成超时；客户端超时由此派生 | 是（只读） | P0 |
+| `imageTimeoutMs` | number | `600000` | 图片生成超时；客户端超时由此派生 | 是（只读） | P0 |
 | `analysisTimeoutMs` | number | `180000` | 素材解析超时 | 是（只读） | P0 |
 | `profileTimeoutMs` | number | `120000` | 资料补全超时 | 是（只读） | P0 |
 | `maxUploadBytes` | number | `20971520`（20 MiB） | 参考图上传上限；客户端/宿主共用 | 是 | P0 |
@@ -256,7 +258,7 @@ GET /plugin/sleepy-character-lab/api/config
   "maxUploadBytes": 20971520,
   "maxRecentRenders": 8,
   "thumbnailMaxSide": 460,
-  "imageTimeoutMs": 240000,
+  "imageTimeoutMs": 600000,
   "allowRemoteImageFetch": true,
   "allowLocalImagePaths": true,
   "assetTypes": ["hair", "outfit", "shoe", "pose"]

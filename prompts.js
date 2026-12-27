@@ -778,3 +778,24 @@ export function buildRenderCodexInstruction(prompt, options = {}) {
   )
   return lines.join('\n')
 }
+
+// Codex needs an outer agent instruction (use the image tool, reply with a
+// file path). The direct Image API needs the same reference and safety rules,
+// but not those CLI worker lines. Keep the shared body so both providers get
+// identical image guidance.
+const CODEX_IMAGE_WORKER_LINES = new Set([
+  'You are an image generation worker.',
+  'Use the image generation tool exactly once to produce one image.',
+  'Do not use shell commands, file editing, browser tools, or any other tool.',
+  'Do not ask questions. Do not explain.',
+  'After generating the image, reply with only the absolute path of the generated image.',
+])
+
+export function buildApiImagePrompt(instruction) {
+  return String(instruction || '')
+    .split('\n')
+    .filter((line) => !CODEX_IMAGE_WORKER_LINES.has(line.trim()) && line.trim() !== 'Image prompt:')
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
