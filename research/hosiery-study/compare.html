@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Filament II · 脚型与比例对比</title>
+<title>Filament II · 丝袜与脚型对比</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;color:#f3ebfb;background:radial-gradient(ellipse at 50% 30%,#322e39,#121118 75%);font:14px system-ui,sans-serif;min-height:100svh;display:grid;place-items:center}
@@ -39,9 +39,19 @@ nav button{padding:7px 2px;white-space:nowrap;font-size:13px}
 @media(max-width:600px){.macro b{top:2%;padding:3px 11px}}
 @media(max-width:900px),(max-height:770px){header{flex-direction:column}nav{width:min(100%,490px);grid-template-columns:repeat(5,1fr)}nav button{padding:8px 2px}}
 @media(max-width:550px){button{padding:8px 6px}}
+header section{display:grid;gap:4px;justify-items:center}
+#group{background:transparent;color:#d6c7ec;padding:4px 11px;font-size:12px}
+body.knit nav{display:flex;gap:6px;justify-content:center;flex:initial;width:auto}
+body.knit nav button{padding:8px clamp(9px,2vw,20px)}
+body.knit nav button:not([data-cloth]),body:not(.knit) [data-cloth]{display:none}
+@media(max-width:600px){header section{display:flex;gap:16px}}
 </style>
 <main>
-<header><i>Filament II</i><nav>
+<header><section><i>Filament II</i><a id="group" href="#knit">丝袜对比</a></section><nav>
+  <button data-cloth data-img="knit" data-preview="knit" aria-pressed="false">透光</button>
+  <button data-cloth data-img="loops" data-preview="knit" aria-pressed="false">针圈</button>
+  <button data-cloth data-img="stretch" data-preview="tear" aria-pressed="false">拉伸</button>
+  <button data-cloth data-img="rupture" data-preview="tear" aria-pressed="false">撕裂</button>
   <button data-img="pair-natural" data-preview="natural" aria-pressed="false">双脚</button>
   <button data-img="instep" data-preview="instep" aria-pressed="false">内侧站姿</button>
   <button data-img="achilles" data-preview="achilles" aria-pressed="false">后跟</button>
@@ -96,7 +106,7 @@ function updateReference(){
   version.parentElement.hidden=matched
   const source=matched?document.querySelector('[data-prefix=previous]'):version
   reference.src=source.dataset.prefix+'-'+view.dataset.img+'.png'
-  reference.alt=source.textContent+'脚型'
+  reference.alt=source.textContent+(view.hasAttribute('data-cloth')?'丝袜':'脚型')
   document.querySelector('#left').textContent=source.textContent
 }
 for(const el of document.querySelectorAll('button'))el.onclick=()=>{
@@ -109,7 +119,7 @@ for(const el of document.querySelectorAll('button'))el.onclick=()=>{
   const link=document.querySelector('footer a')
   if(el.dataset.preview){
     link.hash=el.dataset.preview
-    const titles={instep:'查看内侧站姿',achilles:'查看后跟近景',front:'查看正面近景',high:'俯看趾缝',lateral:'查看外侧站姿',fifth:'查看小趾近景',toes:'查看互动近景'}
+    const titles={knit:'试拉织物',tear:'播放撕裂演示',instep:'查看内侧站姿',achilles:'查看后跟近景',front:'查看正面近景',high:'俯看趾缝',lateral:'查看外侧站姿',fifth:'查看小趾近景',toes:'查看互动近景'}
     link.textContent=(titles[el.dataset.preview]||'查看双脚站姿')+' ↗'
     return
   }
@@ -118,10 +128,16 @@ for(const el of document.querySelectorAll('button'))el.onclick=()=>{
   link.textContent=el.dataset.img==='arch'?'查看站姿足弓 ↗':whole?'查看互动脚型 ↗':'查看互动近景 ↗'
 }
 function openPreset(){
-  const img=location.hash==='#style'?'pair-natural':location.hash.slice(1)
+  const img=location.hash==='#style'?'pair-natural':location.hash.slice(1)||'arch'
   const target=Array.from(document.querySelectorAll('[data-img]')).find(el=>el.dataset.img===img)
+  const cloth=target?.hasAttribute('data-cloth')
+  document.body.classList.toggle('knit',!!cloth)
+  const group=document.querySelector('#group')
+  group.textContent=cloth?'脚型对比':'丝袜对比'
+  group.hash=cloth?'instep':'knit'
+  document.querySelector('#current').alt=cloth?'本版丝袜':'本版脚型'
   if(target?.dataset.preview){
-    slider.value=({instep:27,achilles:37,front:46,high:45,web:50,lateral:66,fifth:41})[img]??57
+    slider.value=({knit:48,loops:46,stretch:48,rupture:48,instep:17,achilles:19,front:46,high:45,web:50,lateral:17,fifth:41})[img]??57
     slider.oninput()
   }
   if(target)target.click()

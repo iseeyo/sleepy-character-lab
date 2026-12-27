@@ -50,7 +50,8 @@ export function ground(){
   quad.frustumCulled=false
   // Extend the paper to the horizon without stretching the contact mask.
   const plane=new T.Mesh(new T.PlaneGeometry(1100,1100),new T.ShaderMaterial({
-    uniforms:{shadow:{value:mask.texture}},
+    uniforms:{shadow:{value:mask.texture},studio:{value:false}},
+    transparent:true,depthWrite:false,
     vertexShader:`
       varying vec2 p;
       void main(){
@@ -59,6 +60,7 @@ export function ground(){
       }`,
     fragmentShader:`
       uniform sampler2D shadow;
+      uniform bool studio;
       varying vec2 p;
       void main(){
         vec2 uv=.5+p/vec2(40.,36.);
@@ -69,10 +71,11 @@ export function ground(){
         float grain=fract(sin(dot(gl_FragCoord.xy,vec2(13.939,34.323)))*12353.19);
         vec3 paper=vec3(.901,.851,.791)*light;
         vec3 color=mix(paper,vec3(.228,.132,.107),min(1.,occlusion));
-        gl_FragColor=vec4(color+.012*(grain-.5),1.);
+        gl_FragColor=studio ? vec4(.132,.09,.16,min(.93,1.1*occlusion)) : vec4(color+.012*(grain-.5),1.);
       }`
   }))
   plane.rotation.x=-Math.PI/2
+  plane.renderOrder=-2
   plane.position.set(9,-.002,0)
   // The mask depends on pose and cloth, never on camera orbit or zoom.
   const camera=new T.Camera()

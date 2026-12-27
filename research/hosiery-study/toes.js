@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {N} from './form.js'
-import {pointFoot,bendAnkle,smooth,bell,digits,hinges,toeRise,instepGain} from './sculpt.js'
+import {cuffHeight} from './leg.js'
+import {pointFoot,bendAnkle,ankleAngle,smooth,bell,digits,hinges,toeRise,instepGain} from './sculpt.js'
 const {sin,cos,abs,max,exp}=Math
 const fan=[-.19,-.09,-.025,.035,.213]
 const mix=(a,b,t)=>a+(b-a)*t
@@ -18,7 +19,8 @@ export function supportHeight(x,y,z){
   // each plate, even when the distal joint rotates up into extension.
   const settle=.145+smooth((x-instepGain-12.6)/4.2)*(.173+
     .12*smooth((-z-1.32)/.43)+.21*smooth((-z-2.57)/.38))
-  const plantar=1-smooth((y-.58)/.68)
+  const heel=1-smooth((x-.4)/3.9)
+  const plantar=1-smooth((y-.58+.24*heel)/(.68+1.10*heel))
   const h=y-(drop+lateral-settle)*plantar-settle*(1-smooth((y-4.3)/2.7))
   // A rounded minimum avoids a crease at the edge of the footprint.
   return h>.21?h:h<-.21?0:(h+.21)**2/.84
@@ -39,9 +41,21 @@ export function liftHeel(points,k,lift){
 
 function plant(points,lift,clearance=0){
   for(let k=0;k<points.length;k+=3){
-    const y=supportHeight(points[k],points[k+1],points[k+2])
+    const x=points[k],rest=points[k+1]
+    const y=supportHeight(x,rest,points[k+2])
     points[k+1]=y+clearance*(1-smooth(y/.46))
+    // Release the flattened contact patch as the heel leaves the floor.
+    if(lift&&x<4&&rest<1.4){
+      points[k+1]+=lift*(rest-.34-y)*(1-smooth(x/4))*(1-smooth((rest-.42)/.98))
+    }
     liftHeel(points,k,lift)
+    // Let the knee advance slightly while the raised heel settles
+    // under the hip. Keep the thigh fixed inside the skirt.
+    if(lift&&y>20){
+      const weight=smooth((y-20)/(cuffHeight-20))
+      points[k]+=lift*4.7*bell((y-46)/13)
+      points[k+1]+=(y-points[k+1])*weight
+    }
     // Leave space between the upper ends of the mirrored shins. Apply
     // the same gradual lean to the skin and the knitted sleeve.
     if(y>17)points[k+2]-=.82*smooth((y-17)/42)
@@ -144,14 +158,17 @@ export function forefoot(surface,material){
   const mesh=new T.Mesh(g,material)
   mesh.frustumCulled=false
   const tmp=new Float32Array(3)
-  function pose(bones,covered=false){
-    p.array.set(bones.standing?upright:flat)
+  function solve(bones,covered,lift){
+    // The top of the forefoot reaches into the ankle bend. Keep the web
+    // vertices in the same rest frame as the adjoining instep.
+    const source=bones.standing?upright:flat
+    p.array.set(source)
     for(const i of moving){
       const k=i*3
-      posePoint(flat[k],flat[k+1],flat[k+2],bones,owner[i],p.array,k)
+      posePoint(source[k],source[k+1],source[k+2],bones,owner[i],p.array,k)
     }
     for(const {i,weights} of blended){
-      const k=3*i,x=flat[k],y=flat[k+1],z=flat[k+2]
+      const k=3*i,x=source[k],y=source[k+1],z=source[k+2]
       let X=x,Y=y,Z=z
       for(let t=0;t<5;t++)if(weights[t]){
         posePoint(x,y,z,bones,t,tmp,0)
@@ -160,19 +177,52 @@ export function forefoot(surface,material){
       p.setXYZ(i,X,Y,Z)
     }
     // Reserve a quarter millimetre for the knit under the contact patch.
-    if(bones.standing)plant(p.array,bones.lift,covered?.026:0)
+    if(bones.standing)plant(p.array,lift,covered?.026:0)
     p.needsUpdate=true
     g.computeVertexNormals();g.boundingSphere=null
   }
+  // In a repeated heel raise the ankle angle is the only changing
+  // parameter. Interpolate three rig samples, including their normals.
+  // Any change of stance, toe pose or stocking discards the samples.
+  let cycle=null
+  function pose(bones,covered=false,repeat=false){
+    if(!repeat){
+      cycle=null
+      solve(bones,covered,bones.lift)
+      return
+    }
+    if(!cycle)cycle=[0,.5,1].map(lift=>{
+      solve(bones,covered,lift)
+      return [p.array.slice(),g.attributes.normal.array.slice()]
+    })
+    const t=bones.lift,a=(1-t)*(1-2*t),b=4*t*(1-t),c=t*(2*t-1)
+    for(const [i,attribute] of [p,g.attributes.normal].entries()){
+      const x=cycle[0][i],y=cycle[1][i],z=cycle[2][i],out=attribute.array
+      for(let j=0;j<out.length;j++)out[j]=a*x[j]+b*y[j]+c*z[j]
+      attribute.needsUpdate=true
+    }
+    g.boundingSphere=null
+  }
   return {mesh,pose,owner,flat}
 }
+
+// The cloth solver runs in the pointed rest pose. Rotate the drag into
+// that frame and its displacement back out when the shin is upright.
+export function pullAngle(y){return ankleAngle*smooth((y-4)/8)}
 
 // Interpolate joint rotations across adjacent toes for the continuous knit.
 // Motion is smaller while covered, since the toe box limits spread.
 export function followToes(array,bones,surface){
   // Preserve pulls, wrinkles and cuts in the simulation frame.
   if(bones.standing){
-    for(let k=0;k<array.length;k++)array[k]+=surface.upright[k]-surface.rest[k]
+    const {upright,rest}=surface
+    for(let k=0;k<array.length;k+=3){
+      const x=array[k]-rest[k],y=array[k+1]-rest[k+1]
+      const a=pullAngle(upright[k+1]),c=cos(a),s=sin(a)
+      array[k]=upright[k]+c*x+s*y
+      array[k+1]=upright[k+1]+c*y-s*x
+      array[k+2]+=upright[k+2]-rest[k+2]
+    }
   }
   const temp=new Float32Array(6)
   for(let k=0;k<3*N*19;k+=3){

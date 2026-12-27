@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Matrix4,Vector3,Raycaster} from 'three'
 import {Foot} from './foot.js'
-import {form} from './form.js'
+import {form,at,H,N} from './form.js'
+import {cuffHeight,hemHeight,cuffRow,bandRows} from './leg.js'
+import {skirt} from './skirt.js'
 import {padCenters} from './sculpt.js'
 const surface=form()
 const pair=()=>['right','left'].map(side=>new Foot(side,surface,null,new Matrix4()))
@@ -129,4 +131,85 @@ test('standing shins, toe pads and knit stay clear of the opposite side at pose 
       }
     }
   }
+})
+
+test('a plucked bridge moves the lips and recoils from its own grip point',()=>{
+  const [right,left]=pair()
+  const {cloth}=left
+  cloth.damage(at(39,25),3,false)
+  left.wake()
+  settle(left)
+  const t=cloth.threads[0]
+  const start=cloth.p.slice(3*t.a,3*t.a+3)
+  const pull=Array.from(cloth.n.slice(3*t.a,3*t.a+3),x=>x*.085)
+  assert.ok(cloth.pluck(t,.21,pull))
+  for(let i=0;i<8;i++)cloth.step()
+  assert.notDeepEqual(cloth.p.slice(3*t.a,3*t.a+3),start)
+  left.release()
+  settle(left)
+  assert.equal(t.offset,null)
+  assert.equal(t.snap,0)
+  assert.ok(left.threadSegments.some(yarn=>yarn.thread===t))
+  assert.equal(cloth.pluck(t,.27,[0,15,0]),false)
+  assert.equal(t.grip,.27)
+  assert.equal(cloth.plucked,null)
+  left.wake()
+  settle(left)
+  assert.equal(t.snap,1)
+  assert.ok(!left.threadSegments.some(yarn=>yarn.thread===t))
+  assert.ok(left.lines.drawRange.count>0&&left.lines.drawRange.count<=left.fibers.count)
+  for(const a of Object.values(left.lines.attributes))assert.ok(a.array.every(Number.isFinite))
+  right.material({gloss:90})
+  assert.equal(right.uniforms.gloss.value,1.8)
+  assert.equal(left.uniforms.gloss.value,1)
+  assert.equal(right.cloth.threads.length,0)
+})
+
+test('strain and yarn direction agree on both replicas of the UV seam',()=>{
+  const [f]=pair()
+  f.cloth.rupture(at(0,28),[.2,.6,2])
+  settle(f)
+  for(const name of ['deformation','wale']){
+    const attr=f.geo.attributes[name]
+    assert.ok(attr.array.every(Number.isFinite))
+    for(let j=0;j<H;j++){
+      const i=j*(N+1)
+      assert.deepEqual(new Vector3().fromBufferAttribute(attr,i),new Vector3().fromBufferAttribute(attr,i+N))
+    }
+  }
+})
+
+test('the stocking stays below the pleated hem when either heel lifts',()=>{
+  const hem=skirt().geometry
+  hem.computeBoundingBox()
+  const lowest=hem.boundingBox.min.y
+  assert.ok(lowest>hemHeight-1&&lowest<hemHeight)
+  for(const f of pair()){
+    f.standing=true
+    for(const lift of [0,.37,1]){
+      f.motion.lift=lift
+      f.pose()
+      f.prepare()
+      for(let i=0;i<N;i++){
+        const y=f.fitted[at(i,cuffRow)*3+1]
+        assert.ok(Math.abs(y-cuffHeight)<.05)
+        assert.ok(lowest-y>9&&lowest-y<11)
+      }
+    }
+  }
+})
+
+test('a run stops at the welt and leaves the other leg untouched',()=>{
+  const [right,left]=pair()
+  const c=right.cloth
+  const edge=cuffRow-bandRows
+  c.pick(at(42,edge+2))
+  assert.ok(c.resistance>c.threshold)
+  c.release()
+  c.damage(at(42,edge-9),2)
+  for(let i=0;i<100;i++)c.propagate(1/40)
+  assert.ok(c.holes[at(42,edge-1)])
+  assert.ok(c.holes.slice(edge*N).every(k=>k===0))
+  assert.ok(left.cloth.holes.every(k=>k===0))
+  assert.deepEqual(c.p.slice(cuffRow*N*3),surface.rest.slice(cuffRow*N*3))
 })

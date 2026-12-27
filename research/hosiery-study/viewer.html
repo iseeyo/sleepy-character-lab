@@ -9,6 +9,7 @@
 html,body{margin:0;background:#15141a;color:var(--paper);font:14px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;user-select:none;overflow:hidden}
 canvas,main{position:fixed;inset:0;height:100%;width:100%}
 canvas{background:radial-gradient(ellipse at 39% 49%,#56515d 0,#36333c 34%,#211f28 61%,#131219 92%);touch-action:none;cursor:grab}
+.studio canvas{background:radial-gradient(ellipse at 42% 64%,#f0edf2 0,#dad7e0 44%,#aaa8b6 83%,#9693a4 100%)}
 main{pointer-events:none;background:linear-gradient(180deg,#0e0d132a,transparent 18%,transparent 78%,#0b0b1166)}
 button{appearance:none;cursor:pointer;color:inherit;background:none;border:0;font:inherit;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:50px;transition:background-color .17s,color .17s;pointer-events:auto}
 button:hover{background-color:#ffffff13;color:white}
@@ -39,7 +40,7 @@ header{position:absolute;top:max(27px,4vh,env(safe-area-inset-top));left:var(--g
 #panel{gap:16px}
 #panel button{font-weight:500}
 .digits button[aria-pressed=mixed]{color:var(--accent);background:linear-gradient(90deg,#ddcef722 50%,transparent 50%)}
-.views button{font-size:13px;padding:0 17px;height:31px}
+.views button{font-size:13px;padding:0 14px;height:31px}
 .views button[aria-pressed=true]{background:#ffffff20;color:white}
 aside{position:absolute;right:var(--gutter);top:49%;transform:translateY(-50%);width:254px;flex-direction:column;align-items:stretch;gap:23px;padding:22px}
 aside.glass{border-radius:24px;background:#1e1c26ac}
@@ -76,6 +77,16 @@ nav #reset{width:44px;padding:0}
 .standing .status button{color:white}
 .standing #tip{color:#352622;text-shadow:0 0 6px #fff,0 0 10px #fff}
 .standing .glass{background:#251f27d9}
+.studio .brand,.studio .status{color:#302d39}
+.studio .brand svg,.studio .brand em,.studio .brand span{color:#504661}
+.studio #tip{color:#30293c;text-shadow:0 0 6px #fff,0 0 10px #fff}
+.studio .status button{color:var(--paper)}
+.studio .status:before{background:#456353;box-shadow:none}
+.studio .glass{background:#211e2bec}
+.studio .switches .glass{border-color:#ffffff36}
+.studio.detail .brand,.studio.detail .brand svg,.studio.detail .brand em,.studio.detail .brand span{color:white;text-shadow:0 1px 6px #171225}
+.studio.detail #tip{padding:4px 13px;border-radius:18px;background:#201d2ad6;color:white;text-shadow:none}
+@media(max-width:900px){.studio .brand,.studio .brand svg,.studio .brand em{color:white;text-shadow:0 1px 5px #171225}}
 .finish{display:flex;gap:4px;background:#15111a73;padding:3px;border-radius:18px}
 .finish button{font-size:12px;padding:7px 9px;gap:6px;border-radius:16px}
 .finish button:before{content:"";width:11px;height:11px;border-radius:50%;background:linear-gradient(125deg,#fff7,transparent 55%),#e9a99f}
@@ -96,7 +107,7 @@ nav #reset{width:44px;padding:0}
  nav button{padding:0 13px}
 }
 @media(max-width:740px){
- .switches{top:55px;flex-direction:column;gap:8px}.sides button,.views button{font-size:12px;height:28px;padding:0 min(3.4vw,15px)}
+ .switches{top:55px;flex-direction:column;gap:8px}.sides button,.views button{font-size:12px;height:28px;padding:0 min(3.15vw,15px)}
  .zoom{right:50%;transform:translateX(50%);bottom:calc(var(--bot) + 105px)}
  .zoom button{height:32px;min-width:32px}.zoom #scale{min-width:32px;font-size:10px}
  nav{padding:5px;gap:0}nav b{margin:0 3px}
@@ -111,7 +122,10 @@ nav #reset{width:44px;padding:0}
 .digits svg{width:16px}
 #rip:not(:disabled){background:var(--accent);color:#211b2b}
 #rip:disabled{color:var(--dim);cursor:default}
-#bare[aria-pressed=true],#wave[aria-pressed=true]{background:#ddcef722;color:var(--accent)}
+#bare[aria-pressed=true],#wave[aria-pressed=true],#sway[aria-pressed=true]{background:#ddcef722;color:var(--accent)}
+body:not(.studio) #sway{display:none}
+@media(max-width:1280px){.studio .digits button{padding-inline:9px}}
+@media(max-width:390px),(min-width:1121px) and (max-width:1199px){.studio .digits button{padding-inline:6px}.studio .digits svg{display:none}}
 @media(max-width:1120px){.digits{left:50%;transform:translateX(-50%);top:78px;bottom:auto}}
 @media(max-width:740px){.digits{top:163px;font-size:12px}.digits button{height:30px}}
 @media(max-width:350px){.digits button{padding:0 8px}}
@@ -138,7 +152,6 @@ nav #reset{width:44px;padding:0}
  #panel .row,#panel output{font-size:12px;letter-spacing:0}
  #fabric>div{grid-column:1/-1}
  #fabric .samples{margin-top:6px}
- #fabric label:last-of-type{grid-column:1/-1}
  #panel input{margin-top:2px;margin-bottom:0}
 }
 @media(max-width:355px){#panel .row,#panel output{font-size:11px}#panel .row{gap:3px}}
@@ -161,7 +174,7 @@ nav #reset{width:44px;padding:0}
 <i>Filament</i><em>II</em><span>丝袜实验室</span></div>
 <div class="switches">
 <div class="views glass" role="group" aria-label="视角">
-<button data-view="all" aria-pressed="true">全景</button><button data-view="foot" aria-pressed="false">脚部</button><button data-view="toes" aria-pressed="false">脚趾</button><button data-view="heel" aria-pressed="false">脚跟</button>
+<button data-view="all" aria-pressed="true">全景</button><button data-view="cuff" aria-pressed="false">袜口</button><button data-view="foot" aria-pressed="false">脚部</button><button data-view="toes" aria-pressed="false">脚趾</button><button data-view="heel" aria-pressed="false">脚跟</button>
 <button data-view="stand" aria-pressed="false">站姿</button>
 </div>
 <div class="sides glass" role="group" aria-label="控制对象">
@@ -191,6 +204,7 @@ nav #reset{width:44px;padding:0}
 <button title="莓果红" aria-label="莓果红" style="--c:#70233e"></button>
 </div></div>
 <label><span class="row">厚度<output for="denier"></output></span><input id="denier" type="range" min="5" max="120" step="5" value="20"></label>
+<label><span class="row">光泽<output for="gloss"></output></span><input id="gloss" type="range" min="0" max="100" value="50"></label>
 <label><span class="row">弹性<output for="stretch"></output></span><input id="stretch" type="range" min="10" max="100" value="65"></label>
 <label><span class="row">断裂阈值<output for="strength"></output></span><input id="strength" type="range" min="10" max="100" value="50"></label>
 <div class="row">甲色<div class="finish" role="group" aria-label="趾甲颜色">
@@ -199,6 +213,7 @@ nav #reset{width:44px;padding:0}
 </div>
 </aside>
 <div class="digits glass">
+<button id="sway" aria-pressed="false">交替抬跟</button>
 <button id="rip">撕开袜尖</button>
 <button id="bare" aria-pressed="false">隐藏丝袜</button>
 <button id="wave" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><span>活动脚趾</span></button>
@@ -216,5 +231,7 @@ nav #reset{width:44px;padding:0}
 </nav>
 </div>
 </main>
-<script>@@SCRIPT@@</script>
+<script data-entry>
+  location.replace('Filament-II.html'+location.search+location.hash)
+</script>
 </html>

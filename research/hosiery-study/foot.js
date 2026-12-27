@@ -1,13 +1,14 @@
+import {filaments} from './filaments.js'
 import * as T from 'three'
-import {N,H,at} from './form.js'
+import {N,H} from './form.js'
 import {forefoot,rig,followToes,ToeMotion,posePoint,digits,supportHeight,liftHeel} from './toes.js'
 import {padCenters} from './sculpt.js'
 import {Stocking} from './stocking.js'
 import {mannequin,textile} from './textile.js'
 
-const {min,max,sin,cos}=Math
+const {min}=Math
 const vec=(...args)=>new T.Vector3(...args)
-export const defaults=Object.freeze({color:'#181621',denier:20,strength:50,stretch:65,polish:'natural'})
+export const defaults=Object.freeze({color:'#181621',denier:20,gloss:50,strength:50,stretch:65,polish:'natural'})
 
 // Share only the rest surface. Every moving buffer, solver, clock and
 // material belongs to one foot, even when both receive the same command.
@@ -28,14 +29,16 @@ export class Foot{
     this.fitted=stocking.p.slice()
     this.sock=mesh(surface.rest,fabric,stocking)
     this.geo=this.sock.geometry
-    this.geo.setAttribute('original',this.geo.attributes.position.clone())
+    this.geo.setAttribute('deformation',attr((N+1)*H,3))
+    this.geo.setAttribute('wale',attr((N+1)*H,3))
     this.front.mesh.layers.enable(2)
     this.sock.layers.enable(2)
     this.lines=new T.BufferGeometry()
     this.fibers=attr(60000,3)
     this.lines.setAttribute('position',this.fibers)
+    this.lines.setAttribute('color',attr(this.fibers.count,4))
     this.silk=new T.LineSegments(this.lines,new T.LineBasicMaterial({
-      color:this.settings.color,transparent:true,opacity:.56,depthWrite:false
+      color:this.settings.color,transparent:true,vertexColors:true,depthWrite:false
     }))
     this.silk.frustumCulled=false
     this.silk.renderOrder=2
@@ -58,6 +61,7 @@ export class Foot{
   reset(cloth=new Stocking(this.surface,this.settings)){
     this.drag=null
     this.motion=new ToeMotion()
+    this.pulse=0
     this.stride=this.turn=0
     this.cloth=cloth
     this.acc=this.awake=0
@@ -74,14 +78,16 @@ export class Foot{
     this.front.mesh.material.uniforms.polish.value=s.polish==='wine'
     this.uniforms.dye.value.setStyle(s.color).convertLinearToSRGB()
     this.uniforms.denier.value=s.denier
+    this.uniforms.gloss.value=s.gloss/50
     this.silk.material.color.setStyle(s.color)
+    if('denier' in patch&&this.cloth.boundary.length)this.changed=true
   }
-  pose(){
+  pose(repeat=false){
     const {motion,standing}=this
     this.place()
-    this.bones=rig(motion.values,motion.spread,standing,motion.lift)
+    this.bones=rig(motion.values,motion.spread,standing,motion.lift+(1-motion.lift)*this.pulse)
     this.front.mesh.material.uniforms.standing.value=standing
-    this.front.pose(this.bones,!this.bare)
+    this.front.pose(this.bones,!this.bare,repeat)
     this.changed=true
   }
   prepare(){
@@ -99,18 +105,22 @@ export class Foot{
     this.cloth.release()
     this.drag=null
   }
-  advance(elapsed){
+  advance(elapsed,pulse=this.pulse){
     const {cloth,motion}=this,peeling=!!cloth.peel
-    if(cloth.grab||this.drag?.thread||cloth.runs.length||peeling)this.wake()
+    if(cloth.grab||this.drag?.thread||cloth.runs.length||cloth.tears.length||peeling)this.wake()
     if(this.awake>0){
-      if(cloth.runs.length||peeling)cloth.propagate(elapsed)
+      if(cloth.runs.length||cloth.tears.length||peeling)cloth.propagate(elapsed)
       if(peeling&&cloth.open)motion.wave=true
       this.acc+=min(.042,elapsed)
       while(this.acc>=1/120){cloth.step();this.acc-=1/120}
       this.awake-=min(.042,elapsed)
       this.changed=true
     }
-    if(motion.step(elapsed,cloth.open||this.bare))this.pose()
+    const flex=motion.step(elapsed,cloth.open||this.bare)
+    if(flex||pulse!==this.pulse){
+      this.pulse=pulse
+      this.pose(!flex&&this.standing)
+    }
     return peeling&&cloth.open
   }
 }
@@ -149,81 +159,29 @@ function mesh(source,material,cloth){
 }
 
 function updateMesh(foot){
-  const {fitted,cloth,bones,surface,geo,lines,fibers,threadSegments,drag}=foot
+  const {fitted,cloth,bones,surface,geo}=foot
   fitted.set(cloth.p)
   followToes(fitted,bones,surface)
   copyRings(geo.attributes.position,fitted)
+  copyRings(geo.attributes.deformation,cloth.deformation())
+  // Interpolate the yarn direction across triangles. Do not sample the
+  // opposite side of a cut when computing the tangent on its lip.
+  const wale=geo.attributes.wale
+  for(let j=0;j<H;j++)for(let i=0;i<=N;i++){
+    const k=j*N+i%N,l=j*N+(i+N-1)%N
+    const a=3*(j&&(!cloth.holes[k-N]||!cloth.holes[l-N])?k-N:k)
+    const b=3*(j<H-1&&(!cloth.holes[k]||!cloth.holes[l])?k+N:k)
+    wale.setXYZ(j*(N+1)+i,fitted[b]-fitted[a],fitted[b+1]-fitted[a+1],fitted[b+2]-fitted[a+2])
+  }
+  wale.needsUpdate=true
   if(foot.version!==cloth.version){
-    copyRings(geo.attributes.original,cloth.rest)
     geo.index.array.fill(0);geo.index.array.set(cloth.tri.subarray(0,cloth.count))
     geo.index.needsUpdate=true;geo.setDrawRange(0,cloth.count)
     foot.version=cloth.version
   }
   smoothSeam(geo);geo.boundingSphere=null
-  let count=0
-  function line(a,b){
-    if(count>=fibers.count)return
-    fibers.setXYZ(count++,a.x,a.y,a.z)
-    fibers.setXYZ(count++,b.x,b.y,b.z)
-  }
-  const point=(id,p=fitted)=>vec().fromArray(p,3*id)
-  for(const [a,b] of cloth.boundary){
-    const u=point(a),v=point(b)
-    line(u,v)
-    const w=u.clone().lerp(v,.48)
-    w.x+=.092*sin(a*37);w.y+=.085*cos(b*71);w.z+=.067*sin(a*11)
-    line(u,w);line(v,w)
-    if((cloth.open||cloth.peel)&&a<15*N&&b<15*N){
-      // Short loops and broken ends caught along the newly opened rim.
-      for(let i=0;i<6;i++){
-        const start=u.clone().lerp(v,i/6),end=u.clone().lerp(v,(i+1)/6)
-        const seed=a*8+i,length=.08+.14*(.5+.5*sin(seed*39))**4
-        const loop=start.clone().lerp(end,.5)
-        loop.x+=length;loop.y+=.055*sin(31*seed);loop.z+=.084*cos(17*seed)
-        line(start,loop)
-        if(sin(41*seed)>.04)line(loop,end)
-      }
-    }
-  }
-  threadSegments.length=0
-  const byStart=new Map(cloth.threads.map(t=>[t.a,t]))
-  for(const thread of cloth.threads){
-    const {a,b,snap}=thread
-    const span=(b-a+N)%N
-    const A=point(a),B=point(b),restA=point(a,cloth.rest),restB=point(b,cloth.rest)
-    // Between adjacent rungs, finer filaments share the endpoint motion.
-    const next=byStart.get(a+N)
-    if(!snap&&next&&!next.snap&&next.b===b+N&&drag?.thread!==thread){
-      const count=span<=2?4:2
-      for(let k=1;k<count;k++){
-        const f=(k+.06*sin(a*19+k))/count
-        const u=A.clone().lerp(point(next.a),f)
-        const v=B.clone().lerp(point(next.b),f+.047*sin(b*11+k))
-        const m=u.clone().lerp(v,.52)
-        m.y-=.03+.024*sin(17*a+k)
-        line(u,m);line(m,v)
-      }
-    }
-    const lift=min(1,(A.distanceTo(restA)+B.distanceTo(restB))*.72)
-    for(let side=0;side<2;side++){
-      let last=side?B:A
-      for(let i=1;i<=9;i++){
-        const t=i/18*(1-snap*(.68+.16*sin(a))),f=side?1-t:t
-        const w=A.clone().lerp(B,f)
-        const u=span*f,l=Math.floor(u),j=Math.floor(a/N)
-        const arc=point(at(a%N+l,j),surface.rest).lerp(point(at(a%N+l+1,j),surface.rest),u-l)
-        w.addScaledVector(arc.sub(point(a,surface.rest).lerp(point(b,surface.rest),f)),1-lift)
-        if(drag?.thread===thread&&!snap)w.addScaledVector(drag.offset,min(f/drag.at,(1-f)/(1-drag.at)))
-        w.y-=t*snap*(1+.43*sin(a*13))
-        w.x+=.52*t*snap*sin(a+i*.39)
-        if(!snap)threadSegments.push({thread,a:last,b:w,at:side?1-(i-.5)/18:(i-.5)/18})
-        line(last,w);last=w
-      }
-    }
-  }
-  lines.setDrawRange(0,count);fibers.needsUpdate=true
+  filaments(foot)
 }
-
 
 const reference=new Float32Array(3),jointPoint=vec()
 function updateContact({model,front,motion,bones}){

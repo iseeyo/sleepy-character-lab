@@ -1,6 +1,8 @@
+import {yarnMap,knitShader} from './knit.js'
 import {skinMaterial,skinNoise} from './dermis.js'
 import {plateSizes} from './plates.js'
 import {instepGain} from './sculpt.js'
+import {cuffHeight,hemHeight} from './leg.js'
 import {nailContour,nailShader} from './nails.js'
 import * as T from 'three'
 
@@ -37,6 +39,7 @@ export function mannequin(map,projection){
     void main()`).replace('st=uv;', 'toe=digit;neutral=bind;contact=nailMask;joint=vec3(zone,flex[int(zone.x)]);')
   return new T.ShaderMaterial({uniforms:{
     standing:{value:false},polish:{value:false},instepGain:{value:instepGain},
+    hemLift:{value:new T.Vector3()},
     plateSize:{value:plateSizes},grainMap:{value:skinNoise()},flex:{value:new Float32Array(5)},
     map:{value:map},projection:{value:projection},
     start:{value:new Float32Array(20)},end:{value:new Float32Array(20)}
@@ -44,6 +47,7 @@ export function mannequin(map,projection){
     fragmentShader:common+`
     uniform sampler2D map;
     uniform bool standing,polish;
+    uniform vec3 hemLift;
     uniform float instepGain;
     uniform vec2 plateSize[5];
     uniform mat4 projection;
@@ -55,8 +59,8 @@ export function mannequin(map,projection){
       if(max(abs(q.x-.5),abs(q.y-.5))>.495)return 0.;
       float sum=0.;
       for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-        vec3 v=texture2D(map,q.xy+.0012*vec2(i,j)).rgb;
-        sum+=v.y*smoothstep(-.00048,.00013,q.z-v.x-v.z/255.);
+        vec4 v=texture2D(map,q.xy+.00172*vec2(i,j));
+        sum+=(v.y+.83*v.a)*smoothstep(-.00048,.00013,q.z-v.x-v.z/255.);
       }
       return sum/9.;
     }
@@ -183,6 +187,16 @@ export function mannequin(map,projection){
         color+=vec3(.041,.012,.004)*slope*blush;
         color+=vec3(.017,.028,.038)*smoothstep(.52,.94,slope)*(1.-pad);
         color*=mix(vec3(.76,.59,.57),vec3(1.),smoothstep(-.18,.65,local.y));
+        // Shadow beneath the pleats, warmth over the knee and soft
+        // occlusion on the facing surfaces of the thighs.
+        float thigh=smoothstep(51.,70.,local.y);
+        float drop=mix(hemLift.y,hemLift.x,smoothstep(-7.,5.,local.x));
+        drop=mix(drop,hemLift.z,smoothstep(5.,12.,-local.z));
+        float hem=smoothstep(${hemHeight-9},${hemHeight+1},local.y-drop);
+        color*=1.-hem*vec3(.34,.388,.355);
+        color*=1.-thigh*smoothstep(1.1,5.9,local.z)*vec3(.15,.19,.19);
+        color+=vec3(.019,-.049,-.044)*gauss((local.y-47.7)/3.6)*smoothstep(.5,5.,local.x);
+        color+=vec3(.005,-.023,-.019)*gauss((local.y-${cuffHeight})/.76)*sockShadow;
       }
       // Compress highlights before the display clamp to retain curvature.
       vec3 excess=max(color-.92,vec3(0.));
@@ -195,60 +209,25 @@ export function mannequin(map,projection){
 }
 
 const knitVertex=vertexShader.replace('void main()',`
-attribute vec3 original;
-varying vec3 base;
-void main()`).replace('st=uv;', 'base=original;st=uv;')
-const knitCode=common+`
-varying vec3 base;
-uniform float denier;
-uniform vec3 dye;
-const float TAU=6.283185307;
-float stitch(float t,float width,float aa){
-  float edge=abs(fract(t)-.5);
-  return mix(1.-smoothstep(width-aa*.46,width+aa*.46,edge),2.*width,smoothstep(.36,1.,aa));
-}
-vec4 nylon(){
-  vec3 N=normalize(n);
-  float theta=TAU*(st.x-.5);
-  // Differential area ratio controls how much skin shows when pulled.
-  float stretch=clamp(length(cross(dFdx(local),dFdy(local)))/max(.0000001,length(cross(dFdx(base),dFdy(base)))),1.,5.);
-  vec2 knit=vec2(st.x*298.,st.y*6.7);
-  vec2 aa=fwidth(knit);
-  float t=knit.y-.42*abs(fract(knit.x)-.5);
-  float w=.077+denier*.00063;
-  float loops=stitch(t,w,aa.y+.4*aa.x);
-  float rib=stitch(knit.x+.115*sin(knit.y*TAU),w*.74,aa.x+.39*aa.y);
-  float fuzz=hash(floor(base*36.))-.5;
-  float yarn=loops+.79*rib-.8*loops*rib+fuzz*.27;
-  float toe=st.y+.88*sin(theta+1.);
-  float band=1.-smoothstep(8.6,9.05,toe);
-  float seam=1.-smoothstep(.25,.5,st.y);
-  float piping=gauss((toe-9.08)/.17)+.58*gauss((toe-9.62)/.105);
-  float heel=length(vec2((st.y-48.)/10.4,cos(theta)*1.21));
-  float back=step(sin(theta),0.);
-  float heelCup=(1.-smoothstep(.95,1.02,heel))*back;
-  float line=gauss((heel-.99)/.028)*back;
-  float gather=gauss((st.y-46.)/7.)*smoothstep(.38,1.,sin(theta));
-  float fold=gather*sin(st.y*2.52+sin(theta*4.)*1.14);
-  float mass=.142+pow(denier/40.,.78)*.795+.321*band+.35*heelCup+.77*seam+.5*piping+.23*line;
-  float incidence=max(.115,abs(N.z));
-  float a=1.-exp(-mass*(.85+.46*yarn+.10*fold)/(pow(incidence,.66)*pow(stretch,.74)));
-  float key=max(0.,dot(N,normalize(vec3(-.34,.48,1.))));
-  float rim=pow(1.-abs(N.z),3.);
-  float softbox=pow(max(0.,dot(N,normalize(vec3(-.38,.37,.95)))),11.);
-  float glint=pow(max(0.,dot(N,normalize(vec3(.82,.21,.44)))),7.);
-  float sheen=pow(max(0.,dot(N,normalize(vec3(-.57,.43,.79)))),36.);
-  float spec=(.395+smoothstep(.14,.7,a)*.58)*(.244*softbox+.11*sheen+.146*glint+.205*rim);
-  vec3 coat=dye*(.49+.57*key)+vec3(.95,.92,1.)*spec*(.82+yarn*.47);
-  coat+=.043*fuzz+.023*fold;
-  coat*=1.-.27*piping-.21*seam-.12*line;
-  return vec4(coat,clamp(a,.035,.995));
-}`
+attribute vec3 deformation;
+attribute vec3 wale;
+varying vec3 strain,threadDir;
+void main()`).replace('st=uv;', 'strain=deformation;threadDir=normalMatrix*wale;st=uv;')
+const knitCode=common+knitShader
 export function textile(settings){
-  const uniforms={dye:{value:new T.Color().setStyle(settings.color).convertLinearToSRGB()},denier:{value:settings.denier}}
+  const uniforms={yarn:{value:yarnMap()},gloss:{value:settings.gloss/50},dye:{value:new T.Color().setStyle(settings.color).convertLinearToSRGB()},denier:{value:settings.denier}}
   const fabric=new T.ShaderMaterial({vertexShader:knitVertex,uniforms,fragmentShader:knitCode+`
     void main(){ gl_FragColor=nylon(); }`,side:T.DoubleSide,transparent:true,depthWrite:false})
-  const shade=new T.ShaderMaterial({vertexShader:knitVertex,uniforms,fragmentShader:knitCode+`
-    void main(){gl_FragColor=vec4(floor(gl_FragCoord.z*255.)/255.,nylon().a,fract(gl_FragCoord.z*255.),1.);}`,side:T.DoubleSide})
+  // Average transmission is enough for the light pass. Reserve alpha
+  // for the contact shadow of the rolled lip on the exposed surface.
+  const shade=new T.ShaderMaterial({vertexShader:knitVertex,uniforms,fragmentShader:common+`
+    varying vec3 strain;
+    uniform float denier;
+    void main(){
+      float density=.087+.84*pow(denier/30.,.76)+.54*(1.-smoothstep(8.,9.,st.y));
+      float opacity=1.-exp(-density/((1.+strain.x)*max(.16,abs(normalize(n).z))));
+      float depth=gl_FragCoord.z*255.;
+      gl_FragColor=vec4(floor(depth)/255.,opacity,fract(depth),smoothstep(.38,1.,strain.y));
+    }`,side:T.DoubleSide})
   return {fabric,shade,uniforms}
 }

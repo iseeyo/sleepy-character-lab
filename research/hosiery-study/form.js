@@ -1,7 +1,8 @@
 // Cross sections in cm. Positive X points toward the toes, +Z is medial.
 // Each section connects the instep/shin to the sole/Achilles tendon.
 import {sculpt,pointFoot,bell,extendFoot} from './sculpt.js'
-export const N=56,H=132,M=N*H
+import {cuffRow,cuffHeight,bandRows} from './leg.js'
+export const N=56,H=cuffRow+1,M=N*H
 export const at=(i,j)=>j*N+(i%N+N)%N
 const {sin,cos,PI,min,max}=Math
 // Cutting planes only. The cross-section itself is measured on the skin.
@@ -28,9 +29,7 @@ const sections=[
   [111,5.69,41,-5.51,41],
   [119,6.19,46,-4.67,46],
   [125,6.05,51,-4.93,51],
-  [129,6.36,60,-6.17,60],
-  [130,6.49,72,-6.31,72],
-  [131,6.49,140,-6.31,140]
+  [cuffRow,8,cuffHeight,-9,cuffHeight]
 ].map(([j,ax,ay,bx,by])=>[j,extendFoot(ax),ay,extendFoot(bx),by])
 function section(j){
   let k=1
@@ -131,7 +130,7 @@ function fit(cage){
   for(let j=0;j<H;j++)for(let i=0;i<N;i++){
     const p=rows[j][i].map((v,a)=>{
       const around=rows[j][(i+1)%N][a]+rows[j][(i+N-1)%N][a]-2*v
-      const along=j&&j<125?rows[j-1][i][a]+rows[j+1][i][a]-2*v:0
+      const along=j&&j<H-1?rows[j-1][i][a]+rows[j+1][i][a]-2*v:0
       return v+.17*around+.14*along
     })
     base.set(pointFoot(...p),3*at(i,j))
@@ -145,7 +144,8 @@ export function form(){
   const standingNormals=normalField(upright)
   for(let j=0;j<H;j++)for(let i=0;i<N;i++){
     const k=at(i,j)*3,t=i/N*PI*2
-    const wrinkle=.042*bell((j-49)/10)*(.5+.5*sin(1.72*j+2*sin(t*2)+t*3))
+    const welt=.084*bell((j-cuffRow)/1.2)+.047*bell((j-cuffRow+bandRows)/1.21)
+    const wrinkle=welt+.042*bell((j-49)/10)*(.5+.5*sin(1.72*j+2*sin(t*2)+t*3))
     for(let a=0;a<3;a++){
       rest[k+a]+=normals[k+a]*(.036+wrinkle)
       upright[k+a]+=standingNormals[k+a]*(.036+wrinkle)

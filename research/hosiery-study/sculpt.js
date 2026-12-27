@@ -1,4 +1,5 @@
 import {shapePlate} from './plates.js'
+import {extendLeg} from './leg.js'
 import data from './foot-cage.json' with {type:'json'}
 const {sin,cos,min,max,exp}=Math
 export const smooth=x=>{x=min(1,max(0,x));return x*x*(3-2*x)}
@@ -22,9 +23,10 @@ export function bendAnkle(x,y,angle,out,k){
   out[k+1]=y+x*sin(a)+run*(cos(angle)-1)
 }
 
+export const ankleAngle=.47
 export function pointFoot(x,y,z){
   const p=[x,y,z]
-  bendAnkle(x,y,.47,p,0)
+  bendAnkle(x,y,ankleAngle,p,0)
   return p
 }
 
@@ -48,8 +50,8 @@ function relax(x,y,z,t){
   // Achilles. Apply these to the cage before subdivision.
   const side=Math.sign(z),medial=side>0
   const ankle=bell((x-(medial?1.14:.25))/1.48)*bell((y-(medial?7.97:6.8))/1.61)
-  const hollow=bell((x+1.29)/1.12)*bell((y-6.78)/2.69)
-  z+=side*smooth(Math.abs(z)/2.3)*(.378*ankle-.158*hollow)
+  const hollow=bell((x+1.29)/1.32)*bell((y-6.78)/3.05)
+  z+=side*smooth(Math.abs(z)/2.3)*(.378*ankle-.105*hollow)
   if(t<0)return [x,y,z]
   const [root,tip]=sourceDigits[t]
   const f=(x-root)/(tip-trim[t]-root)
@@ -98,9 +100,9 @@ function refine(v){
   const malleolus=bell((ax+.14*ay)/1.08)*bell(ay/1.19)
   const sulcus=bell((ax-.35)/1.53)*bell((ay+1.4)/.92)
   z+=side*smooth(Math.abs(z)/2.43)*(.258*malleolus-.088*sulcus)
-  const tendon=bell((x+2.63)/.71)*bell((y-8.67)/4.73)
-  z-=side*tendon*.128*smooth(Math.abs(z)/1.16)
-  x-=.113*bell((x+3.25)/.58)*bell(z/.88)*bell((y-8.)/3.99)
+  const tendon=bell((x+2.63)/1.02)*bell((y-8.67)/4.73)
+  z-=side*tendon*.07*smooth(Math.abs(z)/1.38)
+  x-=.085*bell((x+3.25)/.94)*bell(z/1.14)*bell((y-8.)/4.52)
 
   // The web and the pad share a continuous soft tissue envelope.
   // Taper toward the tip without pinching either side of the joint.
@@ -294,13 +296,50 @@ function hindfoot(v){
   const shin=bell((y-11.64)/4.73)*rear
   v[2]+=shin*(.095*z-.083)
   const front=smooth((x-1.5)/2.76)*(1-smooth((x-7.5)/4.95))
-  const back=1-smooth((x+2.8)/1.8)
   v[0]-=.305*bell((y-8.36)/3.33)*front
-  v[0]+=back*(.12*bell((y-6.7)/2.23)-.103*bell((y-3.26)/1.43))
+  // Ease the Achilles into the back of the heel over one long curve.
+  const back=1-smooth((x+2.95)/2.46)
+  v[0]-=back*(.176*bell((y-3.95)/1.55)+.161*bell((y-8.68)/3.67))
   // Carry the line of the shin diagonally onto the instep.
   const ridge=bell((z-.63+.072*(y-7))/.79)*bell((y-8.37)/4.72)
   v[0]+=.109*front*ridge
   v[1]+=.095*front*ridge
+}
+
+// Round the pad in all three dimensions before bending the ankle.
+// The centre is slightly lateral. Fade out before the loaded centre
+// of the footprint, and before the malleoli on either side.
+function heelPad(v){
+  const [x,y,z]=v
+  if(x>=0||y>5.6)return
+  const weight=smooth(-x/2.94)*(1-smooth((y-2.15)/3.45))
+  const dx=x-.16,dy=y-2.91,dz=z+.24
+  const radius=Math.hypot(dx/3.91,dy/2.78,dz/2.83)
+  const shift=.78*weight*(1/max(.7,radius)-1)
+  v[0]+=dx*shift
+  v[1]+=dy*shift
+  v[2]+=dz*shift
+}
+
+// Carry the instep down over the ball, following the oblique line of
+// the metatarsal heads. Round the outside down towards the loaded pad
+// before the little toe separates. Work before fitting either stocking.
+function forefootVolume(v){
+  const [x,y,z]=v
+  if(x<=3.8||x>=17.86)return
+  const outer=smooth((.27-z)/4.04)
+  const end=17.86-2.12*outer
+  const along=smooth((x-3.8)/5.9)*smooth((end-x)/(3.73-.49*outer))
+  // Keep the centre low and let the outer slope carry more of the
+  // fullness. The pad below has its own contour, independent of this rise.
+  const dome=along*bell((x-12.7)/6.62)
+  const crown=smooth((y-1.01)/(2.35-1.1*outer))
+  v[1]+=dome*crown*(.255+.225*outer)
+
+  const cushion=smooth((-z-1.84)/1.61)*bell((x-14.46)/2.83)*smooth((16.9-x)/1.93)
+  v[2]-=.269*cushion*bell((y-1.44)/1.54)
+  v[1]-=.213*cushion*bell((y-1.04)/.77)
+  v[2]+=.094*along*smooth((z-1.62)/1.85)*bell((y-1.86)/1.36)
 }
 
 function silhouette(v){
@@ -628,8 +667,9 @@ function detailPads(verts,faces){
 }
 
 function subdivide(){
-  let faces=data.quads
-  let verts=data.points.map(([x,y,z,t])=>{
+  const leg=extendLeg(data)
+  let faces=leg.quads
+  let verts=leg.points.map(([x,y,z,t])=>{
     const p=[...relax(x,y,z,t),0,0,0,0,0]
     if(t>=0)p[t+3]=1
     return p
@@ -690,6 +730,9 @@ function subdivide(){
   // the plantar contact patch and the webs so their positions stay fixed.
   const instep=([x,y])=>smooth((y-1.55)/2.7)*smooth((16-y)/5)*smooth((15.3-x)/3.9)
   relaxRegion(verts,faces,instep,10,pass=>pass%2 ? -.32 : .54)
+  for(const v of verts)heelPad(v)
+  const rear=([x,y])=>smooth((1.5-x)/3.4)*smooth((14.8-y)/4.1)*smooth((y-.18)/.91)
+  relaxRegion(verts,faces,rear,12,()=>.42)
   blendWebs(verts,faces)
   softenShoulders(verts,faces)
   for(const v of verts)lateralProfile(v)
@@ -707,7 +750,10 @@ function subdivide(){
   // shoulders of the pads without shrinking the tips or moving the nails.
   const skin=v=>smooth((v[0]-14.5-.48*v[2])/2.26)*(1-smooth(v[10]/.44))
   relaxRegion(verts,faces,skin,12,pass=>pass%2 ? -.445 : .52)
-  for(const v of verts)v[0]=extendFoot(v[0])
+  for(const v of verts){
+    forefootVolume(v)
+    v[0]=extendFoot(v[0])
+  }
   return {verts,faces}
 }
 

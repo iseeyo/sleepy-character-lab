@@ -2,12 +2,15 @@ import * as T from 'three'
 import {form,N,H,at} from './form.js'
 import {instepGain} from './sculpt.js'
 import {Foot,defaults} from './foot.js'
+import {pullAngle} from './toes.js'
 import {ground} from './ground.js'
+import {skirt,SkirtMotion} from './skirt.js'
 
 const $=s=>document.querySelector(s)
 const canvas=$('canvas'),tip=$('#tip'),loading=$('#loading')
 const {sin,cos,PI,min,max}=Math
 const clamp=(v,l,h)=>min(h,max(l,v))
+const demoPull=[.295,1.213,-.45]
 const vec=(...args)=>new T.Vector3(...args)
 const context=canvas.getContext('webgl2',{alpha:true,antialias:true})
 if(!context){
@@ -29,15 +32,22 @@ const project=new T.Matrix4().multiplyMatrices(sun.projectionMatrix,sun.matrixWo
 const surface=form()
 const feet=['right','left'].map(side=>new Foot(side,surface,shadow.texture,project))
 for(const foot of feet)model.add(foot.model)
+const pleats=skirt()
+const drape=new SkirtMotion(pleats,feet)
+model.add(pleats)
+const longView=()=>viewName==='all'||viewName==='cuff'
+const upright=()=>longView()||viewName==='stand'
 const singles={
-  all:{yaw:-.59,pitch:.50,roll:-.29,focus:[6.3+instepGain*.58,5.4,0],width:31,height:36.1},
+  all:{yaw:-1.04,pitch:.155,roll:0,focus:[2,42,-1],width:47,height:115},
+  cuff:{yaw:-1.06,pitch:.109,roll:0,focus:[-.7,69.5,-2.8],width:32,height:41},
   foot:{yaw:-.882,pitch:.85,roll:.115,focus:[9.8+instepGain*.58,2.14,0],width:25.5,height:25.6},
   toes:{yaw:-1.119,pitch:.913,roll:.06,focus:[17.06+instepGain,1.48,0],width:12.25,height:13.2},
   stand:{yaw:-1.048,pitch:.665,roll:0,focus:[10.48+instepGain*.58,2.29,0],width:20.2,height:22.3},
   heel:{yaw:1.02,pitch:-.14,roll:-.19,focus:[1,5,0],width:19,height:18}
 }
 const pairs={
-  all:{yaw:-1.31,pitch:.445,roll:-.065,focus:[6+instepGain*.58,5.2,0],width:27,height:36.1},
+  all:{yaw:-.965,pitch:.226,roll:0,focus:[2,42,0],width:56,height:115},
+  cuff:{yaw:-1.161,pitch:.103,roll:0,focus:[-.7,69,0],width:55,height:47},
   foot:{yaw:-1.31,pitch:.90,roll:0,focus:[9.8+instepGain*.58,2.25,0],width:26,height:26.6},
   toes:{yaw:-1.49,pitch:.925,roll:.015,focus:[17.1+instepGain,1.45,0],width:22.1,height:14.2},
   stand:{yaw:-1.34,pitch:.615,roll:0,focus:[10.5+instepGain*.58,2.4,0],width:29,height:24.6},
@@ -45,6 +55,7 @@ const pairs={
 }
 // Single-foot links keep enough horizontal room for a side profile on phones.
 const profiles={
+  knit:{...singles.foot,view:'foot',side:'left',covered:true,zoom:1.15},
   front:{...singles.toes,view:'toes',side:'left',yaw:-1.57,pitch:.496,width:15,zoom:1.55},
   high:{...singles.toes,view:'toes',side:'left',yaw:-1.57,pitch:1.063,width:14.5,zoom:1.43},
   arch:{...singles.stand,view:'stand',side:'left',yaw:-.256,pitch:.227,width:28.9,zoom:.965},
@@ -55,7 +66,8 @@ const profiles={
 let framing=pairs.all
 let angle,tilt,roll,scale,zoom=1,viewName='all'
 let dirty=true,footprintDirty=true,floor
-let side='both',solo=false,mode='pull',autoStart=null
+let side='both',solo=false,mode='pull',playback=null
+let swaying=false,phase=0
 const selected=()=>feet.filter(f=>side==='both'||f.side===side)
 const displayed=()=>feet.filter(f=>f.model.visible)
 const panelSpace=()=>innerWidth<=900||innerHeight<=600?0:
@@ -64,10 +76,11 @@ function render(){
   stage.rotation.set(tilt,angle,roll,'ZXY')
   model.position.set(...framing.focus).multiplyScalar(-1)
   const portrait=innerWidth/innerHeight<.79
-  stage.position.x=(-panelSpace()*.5-(portrait&&viewName==='all'?innerWidth*.037:0))/scale
-  const down=portrait ? .105 : innerHeight<680 ? -.073 : -.032
-  let y=viewName==='all'?-innerHeight*down:portrait?-innerHeight*.075:40
-  if(!solo&&innerWidth<=740&&innerHeight>510){
+  stage.position.x=-panelSpace()*.5/scale
+  let y=portrait?-innerHeight*.075:40
+  if(longView()){
+    y=innerWidth<=740&&innerHeight>510?-16:innerHeight*.058+max(0,820-innerHeight)*.05
+  }else if(!solo&&innerWidth<=740&&innerHeight>510){
     // Keep the toe tips above the phone toolbar at the default zoom.
     const extent={all:11.1,foot:10.3,toes:4.5,stand:9.9,heel:5.8}
     const bottom=innerHeight>740?180:140
@@ -79,7 +92,7 @@ function render(){
     footprintDirty||=f.changed
     f.prepare()
   }
-  if(viewName==='stand'&&footprintDirty){
+  if(upright()&&footprintDirty){
     floor.update(renderer,scene)
     footprintDirty=false
   }
@@ -96,7 +109,13 @@ function resize(){
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio)
   if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))renderer.setSize(w,h,false)
   const v=framing
-  scale=min((w-panelSpace())/v.width,(h<650?h-65:h)/v.height)*zoom
+  let usable=h<650?h-65:h
+  if(longView()){
+    if(w<=740&&h>510)usable=max(h*.52,h-274)
+    else if(w<=1120&&h>510)usable=h-125
+    else if(h<780)usable=h-78
+  }
+  scale=min((w-panelSpace())/v.width,usable/v.height)*zoom
   camera.left=-w/(2*scale);camera.right=-camera.left
   camera.top=h/(2*scale);camera.bottom=-camera.top
   camera.updateProjectionMatrix()
@@ -104,15 +123,31 @@ function resize(){
   dirty=true
 }
 function view(name=viewName,frame=(solo?singles:pairs)[name]){
+  releaseSkirt()
   viewName=name
   framing=frame
-  const standing=name==='stand'
+  const standing=upright()
   if(standing&&!floor){
     floor=ground()
     model.add(floor.plane)
   }
-  if(floor)floor.plane.visible=standing
-  document.body.classList.toggle('standing',standing)
+  if(floor){
+    floor.plane.visible=standing
+    floor.plane.material.uniforms.studio.value=longView()
+  }
+  pleats.visible=longView()
+  if(!pleats.visible){
+    setSway(false,true)
+    drape.restore()
+  }
+  const extent=longView()?72:31
+  sun.left=sun.bottom=-extent
+  sun.right=sun.top=extent
+  sun.updateProjectionMatrix()
+  project.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse)
+  document.body.classList.toggle('standing',name==='stand')
+  document.body.classList.toggle('studio',longView())
+  document.body.classList.toggle('detail',name==='cuff')
   for(const f of feet){
     f.model.visible=!solo||side===f.side
     f.place(solo)
@@ -121,15 +156,22 @@ function view(name=viewName,frame=(solo?singles:pairs)[name]){
   footprintDirty=true
   angle=frame.yaw;tilt=frame.pitch;roll=frame.roll;zoom=frame.zoom??1
   for(const el of document.querySelectorAll('[data-view]'))el.setAttribute('aria-pressed',String(el.dataset.view===name))
+  hint()
   resize()
 }
 addEventListener('resize',resize)
 const instructions={pull:'轻拖拉起 · 用力拉破 · 拖动背景旋转',cut:'点按勾破一针 · 沿织物划动剪开',orbit:'拖动旋转 · 滚轮或双指缩放'}
 function hint(){
+  if(drape.grab){tip.textContent='已抓住裙摆 · 横拖展开 · 松手回落';return}
+  if(mode==='pull'&&longView()){
+    tip.textContent='拖动裙摆或丝袜 · 拖动背景旋转'
+    return
+  }
   const open=selected().some(f=>f.cloth.open||f.bare)
   tip.textContent=mode==='pull'&&open?'上下拖动单根脚趾 · 拖动空白处旋转':instructions[mode]
 }
 function setMode(m){
+  releaseSkirt()
   mode=m
   for(const el of document.querySelectorAll('[data-mode]'))el.setAttribute('aria-pressed',String(m===el.dataset.mode))
   hint()
@@ -143,22 +185,60 @@ function select(target,only=solo&&target!=='both'){
   syncControls()
 }
 function reset(){
+  setSway(false,true)
+  drape.restore()
   for(const f of selected())f.reset()
   syncControls()
 }
-function demo(on){
-  if(!on&&autoStart===null)return
-  autoStart=on?performance.now():null
+function demo(on,clothOnly=false){
+  if(!on&&playback===null)return
+  playback=on?{time:0,broken:false,tip:false,clothOnly}:null
   for(const f of selected())f.release()
   $('#auto').setAttribute('aria-pressed',String(on))
   $('#auto span').textContent=on?'停止':'演示'
   if(on){
-    reset();view('toes');setMode('pull')
-    tip.textContent='拉起袜尖 · 沿接缝撕开'
+    reset()
+    view('foot',solo?profiles.knit:pairs.foot)
+    setMode('pull')
+    tip.textContent='轻拉回弹 · 再拉开脚背织物'
   }else hint()
 }
-function animateDemo(now){
-  const t=(now-autoStart)/1000
+function animateDemo(elapsed){
+  const demoState=playback
+  demoState.time+=elapsed
+  const t=demoState.time
+  if(t<5.4){
+    angle=framing.yaw+(solo?.09:.055)*sin(t*PI*2/5.4)
+    for(const {cloth} of selected()){
+      const id=at(37,23)
+      if(t>.23&&t<2.75){
+        if(!cloth.grab)cloth.pick(id)
+        const {start,target}=cloth.grab
+        const load=t<1.3?.47*sin((t-.23)*PI/1.07):.5-.5*cos((t-1.3)*PI/1.45)
+        const d=min(6.2,cloth.resistance)*load
+        for(let k=0;k<3;k++)target[k]=start[k]+demoPull[k]*d
+      }else if(t>=2.75&&!demoState.broken){
+        cloth.rupture(id,demoPull)
+      }
+    }
+    if(t>=2.75&&!demoState.broken){
+      demoState.broken=true
+      tip.textContent='横丝断开 · 沿针列抽丝'
+    }else if(t>2.14&&t<2.75){
+      tip.textContent='拉紧织物 · 针圈撑开'
+    }
+    dirty=true
+    return
+  }
+  if(demoState.clothOnly){demo(false);return}
+  if(!demoState.tip){
+    demoState.tip=true
+    view('toes')
+    tip.textContent='拉起袜尖 · 沿接缝撕开'
+  }
+  animateTip(t-5.4)
+}
+function animateTip(t){
   if(t>=6.5){demo(false);view('toes');return}
   angle=framing.yaw+(solo?.24:.1)*sin(t*PI*2/6.5)
   for(const {cloth} of selected()){
@@ -177,6 +257,10 @@ function animateDemo(now){
 const ray=new T.Raycaster()
 function pick(x,y){
   ray.setFromCamera(new T.Vector2(2*x/innerWidth-1,1-2*y/innerHeight),camera)
+  if(pleats.visible){
+    const hit=ray.intersectObject(pleats,false)[0]
+    if(hit)return mode==='pull'?{skirtPoint:pleats.worldToLocal(hit.point)}:null
+  }
   let nearest=Infinity,result=null
   for(const foot of displayed()){
     const {front,sock,bare}=foot
@@ -224,6 +308,12 @@ function stitch({foot,a}){
 }
 
 const pointers=new Map()
+function releaseSkirt(){
+  if(!drape.grab)return
+  drape.release()
+  for(const pointer of pointers.values())if(pointer.drag?.type==='skirt')pointer.drag=null
+  canvas.style.cursor='grab'
+}
 let pinch=null
 const span=()=>{const [a,b]=[...pointers.values()];return Math.hypot(a.x-b.x,a.y-b.y)}
 function cut(foot,id,run=false){
@@ -240,12 +330,21 @@ canvas.onpointerdown=e=>{
   pointers.set(e.pointerId,pointer)
   canvas.setPointerCapture(e.pointerId)
   if(pointers.size>1&&(pinch||!foot||[...pointers.values()].some(p=>p!==pointer&&(!p.foot||p.foot===foot)))){
+    releaseSkirt()
     for(const p of pointers.values()){p.foot?.release();p.drag=null}
     pinch={start:max(span(),5),zoom}
+    hint()
     return
   }
   const drag={x,y,angle,tilt,type:'orbit'}
   pointer.drag=drag
+  if(hit?.skirtPoint){
+    drag.type='skirt'
+    drape.pick(hit.skirtPoint)
+    canvas.style.cursor='grabbing'
+    hint()
+    return
+  }
   if(!foot)return
   const {bare,cloth,front,motion,label}=foot
   if(yarn){
@@ -286,10 +385,18 @@ canvas.onpointermove=e=>{
   const dx=x-drag.x,dy=y-drag.y
   if(drag.type==='orbit'){
     angle=drag.angle+dx*.011
-    tilt=clamp(drag.tilt+dy*.003,viewName==='stand'?.135:-.92,1.1);dirty=true
+    const next=drag.tilt+dy*.003
+    tilt=longView()?clamp(next,.028,.49):clamp(next,viewName==='stand'?.135:-.92,1.1);dirty=true
     return
   }
-  const {cloth,motion,settings}=foot
+  if(drag.type==='skirt'){
+    // Draw the pinch slightly toward the viewer as the hand lifts it.
+    const local=new T.Matrix3().setFromMatrix4(pleats.matrixWorld).transpose()
+    const depth=.36*Math.abs(dx)+.78*max(0,-dy)
+    drape.pull(vec(dx,-dy,depth).multiplyScalar(1/scale).applyMatrix3(local))
+    return
+  }
+  const {cloth,motion}=foot
   // Orthogonal inverse includes the reflection. A quaternion alone would
   // reverse the apparent pull direction on the mirrored side.
   const toLocal=new T.Matrix3().setFromMatrix4(foot.model.matrixWorld).transpose()
@@ -298,8 +405,8 @@ canvas.onpointermove=e=>{
   }else if(drag.type==='yarn'){
     const {thread,offset}=drag
     offset.set(dx/scale,-dy/scale,Math.hypot(dx,dy)*.76/scale).applyMatrix3(toLocal)
-    if(offset.length()>thread.len*(thread.limit-.82)*settings.strength/50){
-      cloth.breakThread(thread);p.drag=foot.drag=null;tip.textContent=foot.label+' · 细丝已断开'
+    if(!cloth.pluck(thread,drag.at,offset.toArray())){
+      p.drag=foot.drag=null;tip.textContent=foot.label+' · 细丝已断开'
     }
     foot.wake()
   }else if(drag.type==='cut'){
@@ -317,25 +424,32 @@ canvas.onpointermove=e=>{
     const {start,target}=cloth.grab
     const v=vec(dx/scale,-dy/scale,0)
     const amount=v.length()
-    tip.textContent=foot.label+' · 拉伸进度 '+Math.round(min(1,amount/cloth.threshold)*100)+'%'
+    const ratio=amount/cloth.resistance
+    tip.textContent=foot.label+' · '+(ratio>.82?'即将断裂 ':'拉伸进度 ')+Math.round(min(1,ratio)*100)+'%'
     v.z=min(6,.12+amount*.95)
     v.clampLength(0,12).applyMatrix3(toLocal)
+    if(foot.standing)v.applyAxisAngle(vec(0,0,1),pullAngle(surface.upright[3*drag.id+1]))
     vec().fromArray(start).add(v).toArray(target)
-    if(amount>cloth.threshold){
-      cloth.release();cloth.damage(drag.id,3);p.drag=foot.drag=null
+    if(ratio>=1){
+      cloth.rupture(drag.id,v.toArray());p.drag=foot.drag=null
       tip.textContent=foot.label+' · 丝袜已撕破'
     }
     foot.wake()
   }
 }
-canvas.onlostpointercapture=e=>{
-  const p=pointers.get(e.pointerId)
+function releasePointer(id){
+  const p=pointers.get(id)
+  if(p?.drag?.type==='skirt')drape.release()
   p?.foot?.release()
-  pointers.delete(e.pointerId)
+  pointers.delete(id)
   if(pointers.size<2)pinch=null
   if(!pointers.size){hint();canvas.style.cursor=mode==='cut'?'crosshair':'grab'}
 }
-function setZoom(v){zoom=clamp(v,.69,2.6);resize()}
+canvas.onpointercancel=canvas.onlostpointercapture=e=>releasePointer(e.pointerId)
+addEventListener('blur',()=>{
+  for(const id of pointers.keys())releasePointer(id)
+})
+function setZoom(v){zoom=clamp(v,longView()?.89:.69,2.6);resize()}
 canvas.onwheel=e=>{e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*.0015))}
 $('#in').onclick=()=>setZoom(zoom+.15)
 $('#out').onclick=()=>setZoom(zoom-.15)
@@ -370,6 +484,7 @@ function updateRange(input,get,unit){
   input.previousElementSibling.querySelector('output').textContent=value===null?'不同':value+unit
 }
 function syncControls(){
+  swayLabel()
   for(const el of document.querySelectorAll('[data-side]'))el.setAttribute('aria-pressed',String(el.dataset.side===side))
   toggle('#solo',solo)
   $('#solo').textContent=solo?'同框':'单看'
@@ -413,6 +528,19 @@ $('#solo').onclick=()=>{
   demo(false);select(side==='both'?'left':side,!solo)
 }
 $('#reset').onclick=()=>{demo(false);reset();setMode('pull');view()}
+function swayLabel(){
+  $('#sway').textContent=swaying?'停止抬跟':solo?'连续抬跟':'交替抬跟'
+}
+function setSway(on,immediate=false){
+  swaying=on
+  if(on)phase=0
+  toggle('#sway',on)
+  swayLabel()
+  if(immediate)for(const f of feet)if(f.pulse){
+    f.pulse=0;f.pose()
+  }
+}
+$('#sway').onclick=()=>setSway(!swaying)
 $('#bare').onclick=()=>{
   const hide=common(f=>f.bare)!==true
   command(f=>f.showForm(hide));setMode('pull')
@@ -424,13 +552,13 @@ $('#rip').onclick=()=>{
 }
 $('#wave').onclick=()=>{
   const start=common(f=>f.motion.wave)!==true
-  if(viewName==='all'||viewName==='heel')view('toes')
+  if(longView()||viewName==='heel')view('toes')
   command(f=>{
     if(start)f.motion.time=0
     f.motion.wave=start
   })
 }
-$('#auto').onclick=()=>demo(autoStart===null)
+$('#auto').onclick=()=>demo(playback===null,location.hash==='#tear'&&viewName==='foot')
 for(const el of document.querySelectorAll('[data-mode]'))el.onclick=()=>{
   demo(false)
   if(el.dataset.mode==='cut')command(f=>f.showForm(false))
@@ -455,9 +583,10 @@ for(const tab of document.querySelectorAll('[data-tab]'))tab.onclick=()=>{
 }
 for(const el of document.querySelectorAll('[data-joint]'))el.oninput=()=>{
   const key=el.dataset.joint,value=Number(el.value)
+  if(key==='lift')setSway(false,true)
   const standing=['lift','stride','turn'].includes(key)
-  if(standing&&viewName!=='stand')view('stand')
-  if(!standing&&(viewName==='all'||viewName==='heel'))view('toes')
+  if(standing&&!upright())view('stand')
+  if(!standing&&(longView()||viewName==='heel'))view('toes')
   command(f=>{
     const m=f.motion
     if(key==='stride'||key==='turn'){f[key]=value;f.place();footprintDirty=true;return}
@@ -468,6 +597,7 @@ for(const el of document.querySelectorAll('[data-joint]'))el.oninput=()=>{
   })
 }
 $('#defaults').onclick=()=>{
+  if(!posePanel.hidden)setSway(false,true)
   if(posePanel.hidden)applyFabric(defaults)
   else command(f=>{
     f.motion.rest.fill(0)
@@ -495,38 +625,57 @@ document.onfullscreenchange=()=>$('#full').title=document.fullscreenElement?'退
 addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT')return
   if(e.key.toLowerCase()==='r')$('#reset').click()
-  if(e.key==='Escape'){demo(false);showPanel(false)}
+  if(e.key==='Escape'){demo(false);setSway(false);releaseSkirt();hint();showPanel(false)}
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){angle+=e.key==='ArrowLeft'?-.1:.1;dirty=true}
 })
 
 let last=0
 canvas.addEventListener('webglcontextrestored',()=>{footprintDirty=dirty=true})
 function frame(now){
-  const elapsed=min(.18,(now-last)/1000)
+  // Advance the demonstration and dropped stitches by wall time even
+  // on throttled tabs. Foot.advance caps work in the fixed-step solver.
+  const elapsed=last?clamp((now-last)/1000,0,1):0
   last=now
-  if(autoStart!==null)animateDemo(now)
+  if(playback!==null)animateDemo(elapsed)
+  // Keep both heels and the skirt on the same clock after a slow frame.
+  if(swaying)phase+=min(elapsed,.06)*PI/1.04
   for(const f of feet){
-    if(f.advance(elapsed)&&selected().includes(f))syncControls()
+    const wave=sin(phase)*(solo||f.side==='right'?1:-1)
+    const pulse=swaying&&f.model.visible ? .9*max(0,wave)**2 : max(0,f.pulse-elapsed*3)
+    if(f.advance(elapsed,pulse)&&selected().includes(f))syncControls()
     if(f.model.visible&&f.changed)dirty=true
   }
+  if(pleats.visible&&drape.update(elapsed))dirty=true
   if(dirty)render()
   requestAnimationFrame(frame)
 }
 function linkedView(){
   const name=location.hash.slice(1)
   demo(false)
-  const key=name==='instep'?'arch':name
+  setSway(false,true)
+  const key=name==='instep'?'arch':name==='tear'?'knit':name
   const profile=Object.hasOwn(profiles,key)?profiles[key]:undefined
   solo=!!profile
   side=profile?.side??'both'
   const sceneName=profile?.view??(name==='natural'?'stand':name)
-  const bare=!!profile||['toes','foot','stand'].includes(sceneName)
-  view(bare?sceneName:'all',profile)
+  const bare=!profile?.covered&&(!!profile||['toes','foot','stand'].includes(sceneName))
+  // Pose the opening full-length shot once. Subsequent view changes
+  // preserve the user's controls and the individual damage on each side.
+  if(loading.isConnected&&(!name||name==='all')){
+    const [right,left]=feet
+    right.turn=4
+    right.stride=2
+    left.stride=-2
+    left.motion.lift=.37
+  }
+  view(bare||profile||sceneName==='cuff'?sceneName:'all',profile)
   for(const f of feet){
     f.showForm(bare)
     if(viewName==='stand'||profile)f.material({polish:name==='stand'||name==='arch'?'wine':'natural'})
   }
   setMode('pull');syncControls()
+  if(name==='sway')setSway(true)
+  if(name==='tear')demo(true,true)
 }
 addEventListener('hashchange',linkedView)
 linkedView()

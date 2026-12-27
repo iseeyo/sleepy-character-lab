@@ -86,3 +86,62 @@ test('a break at the toe seam progressively releases the cap and keeps earlier d
   verify(s)
   assert.ok(!make().open)
 })
+
+test('pull direction controls the initial split before it ladders',()=>{
+  const id=at(42,27)
+  const cross=make(),along=make()
+  const width=s=>s.holes.slice(27*N,28*N).reduce((a,b)=>a+b,0)
+  for(const [s,pull] of [[cross,[0,0,3]],[along,[-3,0,0]]]){
+    s.pick(id)
+    s.rupture(id,pull)
+    assert.equal(s.grab,null)
+    assert.equal(width(s),2)
+    const initial=s.count
+    for(let k=0;k<10;k++){s.propagate(.02);s.step()}
+    assert.ok(s.count<initial)
+    assert.ok(s.threads.length>0)
+    assert.ok(!s.holes[at(42,45)])
+  }
+  assert.ok(width(along)>width(cross))
+  for(const s of [cross,along]){
+    const area=s.count
+    for(let k=0;k<100;k++){s.propagate(.02);s.step()}
+    assert.equal(s.tears.length+s.runs.length,0)
+    assert.ok(s.threads.some(t=>t.snap===1)&&s.threads.some(t=>!t.snap))
+    assert.ok(s.count<area)
+    verify(s)
+  }
+})
+
+test('strain increases during a pull and the released lip is weaker than intact knit',()=>{
+  const s=make(),id=at(41,28)
+  assert.ok(s.deformation().every((v,i)=>i%3!==0||v===0))
+  s.pick(id)
+  assert.equal(s.resistance,s.threshold)
+  s.grab.target[1]+=2.5
+  for(let k=0;k<24;k++)s.step()
+  assert.ok(s.deformation()[3*id]>.1)
+  s.release()
+  for(let k=0;k<180;k++)s.step()
+  assert.ok(s.deformation()[3*id]<.01)
+  s.damage(id,3,false)
+  const lip=s.boundary[0][0]
+  s.pick(lip)
+  assert.equal(s.deformation()[3*lip+1],1)
+  assert.ok(s.resistance<s.threshold)
+  verify(s)
+})
+
+test('the seam releases in depth and an existing run survives a second overlapping pull',()=>{
+  const s=make()
+  s.rupture(at(55,31),[2,0,2])
+  s.propagate(.09)
+  s.rupture(at(1,33),[1,1,3])
+  s.rupture(at(41,4),[1,2,3])
+  s.propagate(.035)
+  assert.ok(s.holes[at(41,0)]&&!s.holes[at(41,9)])
+  for(let k=0;k<72;k++){s.propagate(1/30);s.step()}
+  assert.ok(s.open&&s.holes[at(55,31)]&&s.holes[at(1,33)])
+  assert.ok(s.deformation().every(Number.isFinite))
+  verify(s)
+})

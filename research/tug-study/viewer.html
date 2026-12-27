@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tug · 卫衣牵引实验</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;font:14px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#212735;user-select:none;background:#dedfe6}
+body,canvas,main{position:fixed;inset:0;width:100%;height:100%}
+canvas{background:radial-gradient(ellipse 68% 80% at 49% 32%,#fffef9 0%,#f2f1ec 43%,#dedfdc 84%,#caced0);touch-action:none;cursor:grab}
+main{pointer-events:none;--gap:clamp(24px,3.2vw,66px);--bottom:max(28px,env(safe-area-inset-bottom),4.2vh)}
+button,input{font:inherit;pointer-events:auto;cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;color:inherit;border:0;background:none;padding:0;border-radius:50px;white-space:nowrap;transition:background .18s,box-shadow .2s}
+button:focus-visible,input:focus-visible{outline:3px solid #ed672d;outline-offset:3px}
+svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+header,.brand,.group,nav,footer,.swatches,.motion{display:flex;align-items:center}
+header,footer{position:absolute;left:var(--gap);right:var(--gap);justify-content:space-between}
+header{top:max(3.7vh,env(safe-area-inset-top),24px)}
+.brand{gap:9px}.brand svg{width:38px;height:38px;color:#f45e25;stroke-width:4}
+.brand b{font:italic 900 40px/.95 Arial,sans-serif;letter-spacing:-3px;padding:0 4px 5px 0}
+.brand span{color:#636369;font-weight:500;font-size:13px;letter-spacing:2px;margin-left:10px;padding-left:17px;border-left:1px solid #1b1e2736}
+.group{gap:10px}.glass{border-radius:35px;background:#ffffffa6;box-shadow:0 2px 6px #22283c09,inset 0 0 0 1px #ffffff8c;backdrop-filter:blur(18px)}
+.group button{height:44px;min-width:44px}.group button:hover,.glass button:hover{background:#fff}
+#play{padding:0 19px;font-weight:550}#play svg{width:16px}
+#play[aria-pressed=true]{background:#fd632e;color:white}
+#play[aria-pressed=true] path,.stop{display:none}#play[aria-pressed=true] .stop{display:block}
+nav{position:absolute;left:50%;transform:translateX(-50%);padding:4px}
+nav button{height:36px;min-width:78px;font-size:13px;font-weight:500}
+button[aria-pressed=true].camera{background:#252835;color:white}
+footer{bottom:var(--bottom);height:58px}
+.tools{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--bottom);background:#202431f5;color:white;border-radius:40px;padding:6px;display:flex;align-items:center;box-shadow:0 12px 32px #1920312b,0 2px 5px #19203113}
+.tools button{height:46px;min-width:39px}
+.tools button:hover{background:#ffffff1a}
+.tools [data-mode]{width:96px}
+.tools button[aria-pressed=true]{background:#ff6e37;color:#fff}
+.tools i{width:1px;height:19px;background:#ffffff30;margin:0 9px}
+#zoom{font:13px ui-monospace,monospace;width:54px}
+#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 75px);white-space:nowrap;font-size:13px;color:#414553;background:#f7f7f2d9;padding:6px 15px;border-radius:30px;backdrop-filter:blur(10px)}
+.swatches{gap:14px;padding:13px 17px}.swatches button:hover{background:var(--color)}.swatches button{width:24px;height:24px;background:linear-gradient(125deg,#fff2,transparent 50%,#0002),var(--color);box-shadow:inset 0 0 0 1px #39303811}
+.swatches [aria-pressed=true]{outline:1.5px solid #2b2c36;outline-offset:3px}
+.motion{gap:12px;height:50px;padding:0 18px;font-size:13px;font-weight:500}
+.motion input{width:92px;accent-color:#ed602b;margin:0;height:26px}
+#strength{width:32px;font:12px ui-monospace,monospace}
+.tag{position:absolute;transform:translate(-50%,-50%);width:34px;height:34px;border:1.5px solid white;box-shadow:0 1px 7px #25263244;background:#171a222e;cursor:grab;touch-action:none}
+.tag:before{content:"";width:12px;height:12px;border:2px solid white;border-radius:50%;background:#ff6831;box-shadow:0 0 0 5px #ffffff38}
+.tag:after{content:"";height:1px;width:var(--lead);position:absolute;left:100%;background:#57607296}
+.tag{--lead:clamp(40px,6vw,116px)}
+.tag span{position:absolute;left:calc(100% + var(--lead));border:1px solid #fff9;background:#fffffff0;backdrop-filter:blur(14px);border-radius:24px;padding:8px 15px;font-weight:550;box-shadow:0 3px 12px #30384612;display:flex;align-items:center;gap:7px;font-size:13px}
+.tag svg{color:#ed602b;width:16px;height:16px}
+#sleeve:after{left:auto;right:100%}#sleeve span{left:auto;right:calc(100% + var(--lead))}
+.tag:hover{background:#ff7844b0}.tag:hover span{background:#fff}
+#thread{position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke:#f0632c;stroke-width:2;pointer-events:none}
+[hidden],body:not(.ready) main{display:none!important}
+#loading{position:absolute;inset:46% 0 auto;text-align:center}
+.ready #loading{display:none}
+@media(max-width:1050px){
+.brand span{display:none}.motion input{width:68px}.motion{gap:7px}.tag{--lead:34px}
+}
+@media(max-width:840px){
+main{--gap:16px;--bottom:max(16px,env(safe-area-inset-bottom))}
+footer{bottom:calc(var(--bottom) + 64px);height:44px}
+.swatches{gap:10px;padding:11px 13px}.swatches button{width:21px;height:21px}
+.motion{padding:0 12px;height:43px;font-size:12px}.motion input{width:62px}
+#hint{bottom:calc(var(--bottom) + 119px);font-size:12px}
+.tools [data-mode]{width:min(23vw,95px)}.tools button{height:42px;min-width:34px}.tools i{margin:0 5px}
+#zoom{width:46px}.tag{--lead:18px}.tag span{padding:7px 11px;font-size:12px}.tag span svg{display:none}
+header{top:max(18px,env(safe-area-inset-top))}.brand{gap:5px}.brand b{font-size:33px}.brand svg{width:30px}
+.group{gap:7px}.group button{height:38px;min-width:38px}#play{padding:0 13px;font-size:13px}
+}
+@media(max-width:570px){nav{top:52px}nav button{min-width:68px;height:29px;font-size:12px}.tag{--lead:8px;width:28px;height:28px}}
+@media(max-width:365px){#strength{display:none}.motion input{width:47px}.tools [data-mode]{width:20vw}.tools svg{width:16px}}
+@media(max-height:540px) and (min-width:571px){header{top:10px}main{--bottom:10px;--gap:13px}footer{bottom:var(--bottom)}#hint,.motion label,.swatches button:nth-child(4){display:none}.swatches{gap:8px;padding:9px}.swatches button{width:18px;height:18px}.motion{gap:4px;padding:0 9px}.tools [data-mode]{width:72px}.tools button{min-width:26px;height:34px}}
+</style>
+<body>
+<canvas aria-label="可拖动的三维卫衣角色"></canvas>
+<div id="loading">正在加载角色…</div>
+<main>
+<svg id="thread" hidden><line stroke-dasharray="4 5"/><circle r="6" fill="#ff7037" stroke="white"/><circle r="10" stroke="white"/></svg>
+<button class="tag" id="sleeve"><span><svg viewBox="0 0 24 24"><path d="M18 17 6 5m0 10V5h10"/></svg>拉袖口</span></button>
+<button class="tag" id="hem"><span>拉衣摆<svg viewBox="0 0 24 24"><path d="m6 17 12-12m0 10V5H8"/></svg></span></button>
+<header>
+<div class="brand"><svg viewBox="0 0 40 40"><path d="M4 29 16 8q3-5 6-1t0 8L11 33q-4 4-6 0t0-6m30-16L23 32q-3 5-6 1t0-8L28 7q4-4 6 0t0 6"/></svg><b>Tug</b><span>卫衣牵引实验</span></div>
+<nav class="glass" aria-label="景别"><button class="camera" data-view="full" aria-pressed="true">全身</button><button class="camera" data-view="near" aria-pressed="false">近景</button></nav>
+<div class="group"><button id="play" class="glass" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor"><path fill="currentColor" d="m6 4 13 8-13 8z"/><rect class="stop" x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg><span>自动演示</span></button>
+<button class="glass" id="reset" title="复位 (R)" aria-label="复位"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg></button></div>
+</header>
+<footer><div class="glass swatches" aria-label="卫衣配色">
+<button style="--color:#b5b6b4" data-color="#ffffff" title="岩灰" aria-label="岩灰" aria-pressed="false"></button>
+<button style="--color:#7299dc" data-color="#6998f8" title="雾蓝" aria-label="雾蓝"></button>
+<button style="--color:#d36a48" data-color="#ff8245" title="柿橙" aria-label="柿橙" aria-pressed="true"></button>
+<button style="--color:#548b77" data-color="#56ab87" title="松绿" aria-label="松绿"></button>
+</div>
+<div class="glass motion"><label for="gain">跟随</label><input id="gain" type="range" min="0" max="130" step="5" value="100"><output id="strength">100%</output></div>
+</footer>
+<div id="hint" role="status">拖动卫衣任意位置，松手看角色回稳</div>
+<div class="tools">
+<button data-mode="pull" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M6 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-13 4l-3-6c-1-2 1-3 2-2l3 4"/></svg>拉扯</button>
+<button data-mode="orbit" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 6C-2 8 0 17 12 17S26 8 15 6M8 13l4 4-4 4"/></svg>旋转</button><i></i>
+<button id="minus" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="zoom" title="复位缩放">100%</button><button id="plus" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+</div>
+</main>
+<script type="application/octet-stream" id="model">@@MODEL@@</script>
+<script>@@SCRIPT@@</script>
+</body></html>

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,Ray,Vector3} from 'three'
 import {form,N,H,at} from './form.js'
+import {cuffHeight,hemHeight} from './leg.js'
 import {digits,forefoot,rig,posePoint,followToes,ToeMotion} from './toes.js'
 import {bendAnkle,padCenters,extendFoot,instepGain} from './sculpt.js'
 
@@ -39,7 +40,7 @@ test('toe shadow centres are enclosed by their own pads',()=>{
   }
 })
 
-test('the toe webs and tips are closed, with one boundary at the top of the calf',()=>{
+test('the leg is continuous from the toes to a single boundary inside the skirt',()=>{
   const edges=new Map(),index=g.index.array
   for(let i=0;i<index.length;i+=3)for(let j=0;j<3;j++){
     const a=index[i+j],b=index[i+(j+1)%3]
@@ -51,7 +52,7 @@ test('the toe webs and tips are closed, with one boundary at the top of the calf
   let open=0
   for(const [key,{n,sign}] of edges){
     if(n===1){
-      assert.ok(pos[3*(key%pos.length)+1]>120)
+      assert.ok(surface.cage.verts[key%pos.length][1]>hemHeight+5)
       open++
     }
     else {assert.equal(n,2);assert.equal(sign,0)}
@@ -119,7 +120,7 @@ test('in the relaxed gesture the small toe curls first and the hallux leads exte
 // to restrict the intersection tests to nearby triangles of the closed sock.
 function checkEnvelope(cloth,whole=false){
   const Y=whole?2:1,Z=whole?1:2
-  const skip=k=>whole?pos[k+1]>47:pos[k]<12.6
+  const skip=k=>whole?surface.cage.verts[k/3][1]>cuffHeight-.25:pos[k]<12.6
   const low=new Float32Array(pos.length/3).fill(Infinity)
   const high=new Float32Array(pos.length/3).fill(-Infinity)
   const bins=new Map()
@@ -160,6 +161,19 @@ function checkEnvelope(cloth,whole=false){
 
 test('the stocking wraps the ankle, heel and full foot at rest',()=>checkEnvelope(surface.rest,true))
 
+test('the stocking clears the loaded instep as the heel rises',()=>{
+  for(const lift of [.25,.5,.75,1]){
+    const bones=rig(Array(5).fill(0),0,true,lift)
+    const cloth=surface.rest.slice()
+    followToes(cloth,bones,surface)
+    front.pose(bones,true)
+    // Cast across the whole leg. At full lift the knee projects over
+    // the same range of X as the ball of the foot.
+    checkEnvelope(cloth,true)
+  }
+  front.pose(rig(Array(5).fill(0)))
+})
+
 test('standing loads the heel, ball and five pads and leaves room under the arch',()=>{
   const minimum=Array(8).fill(Infinity)
   const heelPatch=new Box3()
@@ -183,6 +197,29 @@ test('standing loads the heel, ball and five pads and leaves room under the arch
   assert.ok(patch.x<4.1&&patch.z>2.7&&patch.z<3.5)
   front.pose(rig(Array(5).fill(0)))
   assert.deepEqual(pos,front.flat)
+})
+
+test('the heel rounds into the sole both under load and in the air',()=>{
+  const heel=surface.cage.verts.flatMap(([x,y],i)=>x<2&&y<5?[3*i]:[])
+  const step=Math.PI/12,c=Math.cos(step)
+  for(const lift of [null,0,.5,1]){
+    const bones=rig(Array(5).fill(0),0,lift!==null,lift??0)
+    front.pose(bones)
+    // Sample the side silhouette from the back to the sole in 15° steps.
+    // Rotate the sampling directions with the heel as the foot rolls.
+    const h=Array.from({length:7},(_,i)=>{
+      const angle=i*step-.29*bones.lift
+      const dx=-Math.cos(angle),dy=-Math.sin(angle)
+      return Math.max(...heel.map(k=>dx*pos[k]+dy*pos[k+1]))
+    })
+    // The radius of a circle tangent to three consecutive support lines
+    // shrinks at a sharp corner and grows across a flat spot.
+    for(let i=1;i<h.length-1;i++){
+      const radius=(h[i-1]+h[i+1]-2*c*h[i])/(2*(1-c))
+      assert.ok(radius>1.5&&radius<4.6,`heel radius ${radius} cm at ${i*15}°, lift ${lift}`)
+    }
+  }
+  front.pose(rig(Array(5).fill(0)))
 })
 
 test('the ankle bend meets the foot and shin without a kink',()=>{
@@ -347,19 +384,34 @@ test('longer shafts keep the rounded tips and nail plates in proportion',()=>{
 })
 
 // First skin intersection from above the dorsum or below the sole, in cm.
-function surfaceHeight(x,z,below=false){
+function surfaceHeight(x,z,below=false,points=front.flat){
   const ray=new Ray(new Vector3(x,below?-1:6,z),new Vector3(0,below?1:-1,0))
   const hit=new Vector3(),a=new Vector3(),b=new Vector3(),c=new Vector3()
   let height=below?Infinity:-Infinity
   for(let k=0;k<g.index.count;k+=3){
-    a.fromArray(front.flat,3*g.index.getX(k))
-    b.fromArray(front.flat,3*g.index.getX(k+1))
-    c.fromArray(front.flat,3*g.index.getX(k+2))
+    a.fromArray(points,3*g.index.getX(k))
+    b.fromArray(points,3*g.index.getX(k+1))
+    c.fromArray(points,3*g.index.getX(k+2))
     if(ray.intersectTriangle(a,b,c,false,hit))
       height=below?Math.min(height,hit.y):Math.max(height,hit.y)
   }
   return height
 }
+
+test('the loaded forefoot tapers in proportion to the toe pads',()=>{
+  const foot=forefoot(surface)
+  foot.pose(rig(Array(5).fill(0),0,true))
+  const points=foot.mesh.geometry.attributes.position.array
+  // Compare the same ray on the ball and its pad, from lateral to
+  // medial. Bound both extremes so the instep cannot dwarf the toes.
+  for(const [z,x,tip,low,high] of [[-3.45,14,17.2,1.85,2.05],[.75,15,19,1.6,1.74],[2.45,15,19,1.5,1.63]]){
+    const height=u=>surfaceHeight(extendFoot(u),z,false,points)
+    const ball=height(x),pad=height(tip)
+    assert.ok(ball/pad>low&&ball/pad<high,`ball to pad ratio at ${z} is ${ball/pad}`)
+    assert.ok(ball>pad+1.1)
+    assert.ok(height(x-1)>ball&&ball>height(x+1)&&height(x+1)>pad)
+  }
+})
 
 test('the four toe webs form shallow valleys without flattening the forefoot',()=>{
   // Cross sections just behind each cleft, from little toe to hallux.
