@@ -631,39 +631,318 @@ function softenShoulders(verts,faces){
 }
 
 function average(list){
-  const v=Array(8).fill(0)
-  for(const p of list)for(let i=0;i<v.length;i++)v[i]+=p[i]/list.length
+  const n=list[0].length,v=Array(n).fill(0)
+  for(const p of list)for(let i=0;i<n;i++)v[i]+=p[i]/list.length
   return v
 }
 
-// Add one local subdivision to coarse parts of the pads. Share the
-// edge points with neighbouring faces to keep the transition watertight.
-function detailPads(verts,faces){
+function vertexNormals(verts,faces){
+  const n=verts.length,nx=new Float64Array(n),ny=new Float64Array(n),nz=new Float64Array(n)
+  for(const f of faces){
+    const a=verts[f[0]],b=verts[f[1]],c=verts[f[2]]
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2]
+    const vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2]
+    let x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx
+    if(f.length===4){
+      const d=verts[f[3]]
+      const wx=d[0]-a[0],wy=d[1]-a[1],wz=d[2]-a[2]
+      x+=vy*wz-vz*wy;y+=vz*wx-vx*wz;z+=vx*wy-vy*wx
+    }
+    for(const i of f){nx[i]+=x;ny[i]+=y;nz[i]+=z}
+  }
+  for(let i=0;i<n;i++){
+    const len=Math.hypot(nx[i],ny[i],nz[i])||1
+    nx[i]/=len;ny[i]/=len;nz[i]/=len
+  }
+  return [nx,ny,nz]
+}
+
+// Watertight adaptive subdivision for mixed quad/triangle meshes.
+// When curved is true, new edge midpoints use cubic Hermite tangent
+// offsets and 4-split quads use the Coons patch centre so curved regions
+// refine smoothly without faceting.
+function refineSurface(verts,faces,shouldSplit,curved=false){
   const n=verts.length,midpoints=new Map()
   const key=(a,b)=>min(a,b)*n+max(a,b)
-  const distal=verts.map(v=>pads.some(([tip,,,rx],t)=>v[t+3]>.99&&v[0]>tip-rx*1.84))
+  const norms=curved?vertexNormals(verts,faces):null
+  const edgeMid=(a,b)=>{
+    const id=key(a,b)
+    if(midpoints.has(id))return midpoints.get(id)
+    const p=verts[a],q=verts[b],m=average([p,q])
+    if(norms){
+      const [nx,ny,nz]=norms
+      const ex=q[0]-p[0],ey=q[1]-p[1],ez=q[2]-p[2]
+      const len=Math.hypot(ex,ey,ez)
+      const dp=ex*nx[a]+ey*ny[a]+ez*nz[a]
+      const dq=ex*nx[b]+ey*ny[b]+ez*nz[b]
+      let ox=-.125*(dp*nx[a]-dq*nx[b])
+      let oy=-.125*(dp*ny[a]-dq*ny[b])
+      let oz=-.125*(dp*nz[a]-dq*nz[b])
+      const mag=Math.hypot(ox,oy,oz),cap=.14*len
+      if(mag>cap&&mag>0){const s=cap/mag;ox*=s;oy*=s;oz*=s}
+      m[0]+=ox;m[1]+=oy;m[2]+=oz
+    }
+    const idx=verts.push(m)-1
+    midpoints.set(id,idx)
+    return idx
+  }
+  const dist2=(a,b)=>{
+    const p=verts[a],q=verts[b]
+    return (p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2
+  }
   const result=[]
   for(const face of faces){
-    if(!face.some(i=>distal[i])){result.push(face);continue}
-    const ring=[]
-    face.forEach((a,i)=>{
-      const b=face[(i+1)%4],p=verts[a],q=verts[b]
-      ring.push(a)
-      if(!distal[a]&&!distal[b])return
-      if(Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])<.078)return
-      const id=key(a,b)
-      if(!midpoints.has(id))midpoints.set(id,verts.push(average([p,q]))-1)
-      ring.push(midpoints.get(id))
-    })
-    if(ring.length===4){result.push(face);continue}
-    const center=verts.push(average(face.map(i=>verts[i])))-1
-    if(ring.length===8){
-      for(let i=0;i<8;i+=2)result.push([ring[i],ring[i+1],center,ring[(i+7)%8]])
+    const k=face.length,mids=[]
+    let splits=0
+    for(let i=0;i<k;i++){
+      const a=face[i],b=face[(i+1)%k]
+      if(shouldSplit(verts[a],verts[b],a,b)){
+        mids.push(edgeMid(a,b))
+        splits++
+      }else mids.push(-1)
+    }
+    if(!splits){result.push(face);continue}
+    if(k===4){
+      const linear=average(face.map(i=>verts[i]))
+      if(splits===4){
+        if(norms){
+          for(let c=0;c<3;c++){
+            const em=(verts[mids[0]][c]+verts[mids[1]][c]+verts[mids[2]][c]+verts[mids[3]][c])*.25
+            linear[c]+=1.5*(em-linear[c])
+          }
+        }
+        const center=verts.push(linear)-1
+        for(let i=0;i<4;i++)result.push([face[i],mids[i],center,mids[(i+3)%4]])
+      }else{
+        if(norms){
+          let sx=0,sy=0,sz=0,cnt=0
+          for(let i=0;i<4;i++)if(mids[i]>=0){
+            const a=verts[face[i]],b=verts[face[(i+1)%4]],m=verts[mids[i]]
+            sx+=m[0]-(a[0]+b[0])*.5;sy+=m[1]-(a[1]+b[1])*.5;sz+=m[2]-(a[2]+b[2])*.5;cnt++
+          }
+          if(cnt){linear[0]+=sx/cnt;linear[1]+=sy/cnt;linear[2]+=sz/cnt}
+        }
+        const center=verts.push(linear)-1
+        const ring=[]
+        for(let i=0;i<4;i++){
+          ring.push(face[i])
+          if(mids[i]>=0)ring.push(mids[i])
+        }
+        for(let i=0;i<ring.length;i++)result.push([ring[i],ring[(i+1)%ring.length],center])
+      }
+    }else if(splits===3){
+      const [v0,v1,v2]=face,[m0,m1,m2]=mids
+      result.push([v0,m0,m2],[m0,v1,m1],[m2,m1,v2],[m0,m1,m2])
+    }else if(splits===1){
+      const s=mids.findIndex(m=>m>=0)
+      const v0=face[s],v1=face[(s+1)%3],v2=face[(s+2)%3],m0=mids[s]
+      result.push([v0,m0,v2],[m0,v1,v2])
     }else{
-      for(let i=0;i<ring.length;i++)result.push([ring[i],ring[(i+1)%ring.length],center])
+      const u=mids.findIndex(m=>m<0)
+      const v0=face[(u+1)%3],v1=face[(u+2)%3],v2=face[u]
+      const m0=mids[(u+1)%3],m1=mids[(u+2)%3]
+      result.push([m0,v1,m1])
+      if(dist2(v0,m1)<dist2(m0,v2))result.push([v0,m0,m1],[v0,m1,v2])
+      else result.push([v0,m0,v2],[m0,m1,v2])
     }
   }
   return result
+}
+
+// Add targeted local subdivisions to the distal pads and periungual
+// nail beds before roundPad and shapePlate sculpt them.
+function detailPads(verts,faces){
+  const distal=v=>pads.some(([tip,,,rx],t)=>v[t+3]>.99&&v[0]>tip-rx*1.84)
+  faces=refineSurface(verts,faces,(p,q)=>
+    (distal(p)||distal(q))&&Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])>=.078)
+  // Second pass focused tightly on the dorsal nail beds and periungual
+  // folds so the 0.4 mm nail sulci carve smoothly with zero sawtooth.
+  const nailZone=v=>pads.some(([tip,cy,,rx,ry],t)=>
+    v[t+3]>.99&&v[0]>tip-rx*(t===0?1.15:1.52)&&v[1]>cy-.08*ry)
+  faces=refineSurface(verts,faces,(p,q)=>
+    (nailZone(p)||nailZone(q))&&Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])>=.046)
+  return faces
+}
+
+// Post-subdivision high-definition anatomical relief evaluated on the
+// refined foot mesh (un-extended frame, before forefootVolume/extendFoot).
+// Every feature uses smooth C2 Gaussian/smoothstep envelopes so normals
+// remain clean and all stocking/arch/heel invariants stay intact.
+function sculptAnatomy(v){
+  const [x,y,z]=v
+  const az=Math.abs(z),side=Math.sign(z)
+
+  // --- 1. Ankle, Achilles tendon, retromalleolar hollows & malleoli ---
+  if(y>2.2&&y<15.5&&x<9.5){
+    // Slender, graceful Achilles tendon cord running down the posterior midline
+    // above the heel pad, fading before y<3.2 to preserve heel rounding.
+    const achSpan=smooth((y-3.35)/1.95)*smooth((15.2-y)/3.8)
+    const posterior=smooth((-x-1.5)/1.2)
+    // Width tapers gently at the narrowest ankle waist (y~6.8) and fans
+    // softly toward the calcaneal insertion and calf gastrocnemius.
+    const cordW=.64+.20*bell((y-3.8)/1.5)+.26*smooth((y-9.5)/4.4)
+    const cord=achSpan*posterior*bell((z+.04)/cordW)
+    v[0]-=.118*cord
+
+    // Bilateral retromalleolar fossae (gentle feminine hollows flanking the
+    // Achilles between tendon and each malleolus). Slightly lower laterally.
+    const lat=side<0
+    const hollowY=lat?6.35:7.25
+    const hollowX=lat?-1.65:-1.38
+    const hollow=smooth((az-.56)/.78)*smooth((2.75-az)/1.05)
+      *bell((x-hollowX)/1.28)*bell((y-hollowY)/2.85)*smooth((y-3.5)/1.45)
+    v[2]-=side*(lat?.148:.118)*hollow
+    v[0]+=.038*hollow*smooth((-x-.7)/1.2)
+
+    // Asymmetric teardrop malleoli: medial higher & gently rounded (base cage
+    // already carries medial fullness); lateral lower, posterior & sleeker.
+    const mx=x-(lat?.02:1.12)
+    const my=y-(lat?6.65:8.05)
+    const ridgeX=mx+(lat?.16:.11)*my
+    const bone=bell(ridgeX/(lat?.96:1.16))*bell(my/(lat?1.14:1.12))
+      *smooth((az-1.55)/.88)
+    v[2]+=side*(lat?.172:.072)*bone
+    // Subtle bony shaft crest ascending smoothly into the fibula/tibia.
+    const shaft=bell((mx+(lat?.22:.14)*my)/(lat?.85:.98))
+      *smooth((my-.2)/1.5)*smooth((5.4-my)/2.8)*smooth((az-1.35)/.88)
+    v[2]+=side*(lat?.055:.035)*shaft
+
+    // Soft submalleolar channels: subtle diagonal sinus tarsi depression
+    // anterior-inferior to lateral malleolus; gentle medial arch transition.
+    if(lat){
+      const sinus=bell((x-2.65+.25*(y-4.2))/1.75)*bell((y-4.35)/1.45)*smooth((-z-1.65)/.95)
+      v[2]+=.048*sinus
+      v[1]-=.012*sinus
+      // Soft extensor digitorum brevis (EDB) cushion anterior to sinus tarsi.
+      const edb=bell((x-6.05)/2.35)*bell((y-3.25)/1.55)*smooth((-z-1.85)/1.05)
+      v[2]-=.058*edb
+      v[1]+=.028*edb
+    }else{
+      const subMed=bell((x-1.65)/1.65)*bell((y-5.55)/1.25)*smooth((z-1.65)/.9)
+      v[2]-=.058*subMed
+      // Subtle navicular tuberosity accent on the upper medial instep border.
+      const nav=bell((x-5.45)/1.65)*bell((y-3.65)/1.05)*smooth((z-1.85)/.9)
+      v[2]+=.048*nav
+    }
+
+    // Anterior tibial crest & tibialis anterior tendon sweeping obliquely
+    // across the front of the ankle toward the medial cuneiform.
+    const tFrac=smooth((10.8-y)/6.8)
+    const taZ=.48+1.52*tFrac
+    const taX=3.65+4.45*tFrac
+    const taAlong=smooth((y-3.8)/1.45)*smooth((12.8-y)/2.6)
+      *smooth((x-1.5)/1.8)*smooth((9.8-x)/2.2)
+    const taDist=(z-taZ)/.84
+    const ta=taAlong*bell(taDist)*bell((x-taX)/2.7)
+    v[0]+=.046*ta
+    v[1]+=.050*ta
+    // Very gentle lateral anterior ankle hollow next to tibialis anterior.
+    const antHollow=taAlong*bell((z+.58)/.98)*bell((x-4.2)/1.8)*bell((y-6.9)/2.1)
+    v[0]-=.036*antHollow
+    v[1]-=.028*antHollow
+  }
+
+  // --- 2. Dorsal extensor tendons (EHL + EDL slips) & lateral border ---
+  if(x>3.6&&x<17.2&&y>1.3&&y<6.8){
+    const dorsalMask=smooth((y-1.7)/1.25)*smooth((x-3.8)/3.4)
+    if(dorsalMask>0){
+      // Soft, graceful subcutaneous extensor tendons at rest (tighten further
+      // dynamically in toes.js when toes lift). Hallux EHL first, then EDL 2-5.
+      const tendons=[
+        [.86, 2.38,.046,.49,15.85],
+        [.22,  .56,.038,.40,16.10],
+        [-.10,-.82,.033,.39,15.60],
+        [-.36,-2.06,.027,.37,14.78],
+        [-.64,-3.18,.019,.35,13.85]
+      ]
+      let lift=0
+      for(const [za,zb,amp,w,hx] of tendons){
+        const u=min(1,max(0,(x-4.5)/(hx-4.5)))
+        const zLine=za+(zb-za)*u
+        const span=smooth((x-4.2)/3.5)*smooth((hx+1.05-x)/2.35)
+        const d=(z-zLine)/w
+        lift+=amp*span*(bell(d)-.07*bell((Math.abs(d)-1.55)/.95))
+      }
+      v[1]+=dorsalMask*lift
+    }
+  }
+
+  // Subtle 5th metatarsal styloid tuberosity with a smooth vertical
+  // transition along the lateral border (no sharp lower-lateral ridge).
+  if(x>4.5&&x<13.8&&y<3.8&&z<-2.0){
+    const styloid=bell((x-8.95)/1.85)*bell((y-2.05)/1.35)*smooth((-z-2.55)/1.0)
+    v[2]-=.044*styloid
+  }
+
+  // --- 3. Plantar ball cushion & sub-digital sulcus (toe-root furrow) ---
+  if(x>11.5&&x<18.4&&y<1.55&&v[10]===0){
+    const soleMask=1-smooth((y-.55)/.82)
+    // Lush metatarsal ball cushion (fullest under 1st MT sesamoid pad).
+    const ballX=14.1+.22*z
+    const ball=soleMask*bell((x-ballX)/1.45)*smooth((3.6-Math.abs(z+.15))/1.1)
+    const sesamoid=1+.35*smooth((z-.6)/1.6)
+    v[1]-=.042*ball*sesamoid
+    // Clean anatomical sub-digital plantar sulcus separating ball from toes.
+    const sulcusX=16.52+.31*z-.032*z*z
+    const sulcus=soleMask*bell((x-sulcusX)/.62)*smooth((3.85-Math.abs(z+.2))/1.0)
+    v[1]+=.072*sulcus
+  }
+
+  // --- 4. Refined toe phalanx rhythm, hallux medial waist, 5th toe underside & distal pulp ---
+  if(x>14.2&&v[10]===0){
+    for(let t=0;t<5;t++){
+      const w=v[3+t]
+      if(w<.5)continue
+      const [root,end,axis,,height]=landmarks[t]
+      const f=(x-root)/(end-root)
+      if(f<-.05||f>1.12)continue
+      const mask=w*smooth((f+.02)/.14)
+      const plantar=1-smooth((y-height+.35)/.88)
+      const dorsal=smooth((y-height+.05)/.72)
+
+      // Delicate plantar waist under each DIP/proximal shaft so the fleshy
+      // distal pulp reads as a distinct cushion without affecting dorsal arc.
+      if(t>=1&&t<=3){
+        const dipWaist=mask*plantar*bell((f-.56)/.14)*smooth((.76-f)/.14)
+        v[1]+=.048*dipWaist
+      }
+
+      // Hallux: graceful medial shaft waist + subtle IP contour + softer
+      // pre-nail dorsal transition + gently rounded forward-plantar pulp.
+      if(t===4){
+        const med=smooth((z-axis-.2)/.75)
+        v[2]-=mask*med*.048*bell((f-.32)/.14)
+        v[2]+=mask*med*.024*bell((f-.56)/.11)
+        // Subtle anatomical dip right behind the proximal nail fold.
+        v[1]-=mask*dorsal*.018*bell((f-.56)/.09)
+        // Gently contour the front-plantar hallux pulp for a softer teardrop
+        // profile without extending the tip past its anatomical length.
+        const pulpFront=mask*smooth((f-.78)/.16)*bell((y-.92)/.44)
+        v[0]+=.012*pulpFront
+        v[1]-=.02*mask*plantar*bell((f-.84)/.12)
+      }
+
+      // Little toe: fill the abrupt plantar scoop behind the pad and restore
+      // a smooth, natural dorsal arc over the proximal-to-mid shaft.
+      if(t===0){
+        const underFill=mask*plantar*bell((f-.34)/.26)*smooth((f-.08)/.18)
+        v[1]-=.055*underFill
+        const arcLift=mask*dorsal*bell((f-.44)/.19)*smooth((.72-f)/.16)
+        v[1]+=.026*arcLift
+      }
+    }
+  }
+}
+// Uniform curvature-preserving quad refinement across the entire foot
+// and lower ankle (below y=15.5) so there are zero transition seams across
+// the anterior shin, malleoli, or lateral border, while leaving the
+// already-dense distal pads and nail plates untouched.
+function detailFoot(verts,faces){
+  return refineSurface(verts,faces,(p,q)=>{
+    if(p[10]>0||q[10]>0)return false
+    if(min(p[1],q[1])>15.5)return false
+    return Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])>=.155
+  },true)
 }
 
 function subdivide(){
@@ -750,6 +1029,12 @@ function subdivide(){
   // shoulders of the pads without shrinking the tips or moving the nails.
   const skin=v=>smooth((v[0]-14.5-.48*v[2])/2.26)*(1-smooth(v[10]/.44))
   relaxRegion(verts,faces,skin,12,pass=>pass%2 ? -.445 : .52)
+  faces=detailFoot(verts,faces)
+  for(const v of verts)sculptAnatomy(v)
+  // Two gentle volume-preserving Taubin passes polish the sculpted
+  // anatomical transitions while keeping nail plates locked.
+  const polishMask=v=>v[10]>0?0:smooth((16-v[1])/2.5)
+  relaxRegion(verts,faces,polishMask,4,pass=>pass%2 ? -.24 : .25)
   for(const v of verts){
     forefootVolume(v)
     v[0]=extendFoot(v[0])

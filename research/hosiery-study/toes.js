@@ -20,7 +20,8 @@ export function supportHeight(x,y,z){
   const settle=.145+smooth((x-instepGain-12.6)/4.2)*(.173+
     .12*smooth((-z-1.32)/.43)+.21*smooth((-z-2.57)/.38))
   const heel=1-smooth((x-.4)/3.9)
-  const plantar=1-smooth((y-.58+.24*heel)/(.68+1.10*heel))
+  const midLat=bell((x-7.7)/4.2)*smooth((-.6-z)/2.2)
+  const plantar=1-smooth((y-.58+.24*heel)/(.68+1.10*heel+.42*midLat))
   const h=y-(drop+lateral-settle)*plantar-settle*(1-smooth((y-4.3)/2.7))
   // A rounded minimum avoids a crease at the edge of the footprint.
   return h>.21?h:h<-.21?0:(h+.21)**2/.84
@@ -36,7 +37,8 @@ export function liftHeel(points,k,lift){
   bendAnkle(x,y,a,points,k)
   const u=points[k]-pivot,v=points[k+1]
   points[k]=pivot+u*cos(a)+v*sin(a)
-  points[k+1]=max(0,v*cos(a)-u*sin(a))
+  const h=v*cos(a)-u*sin(a)
+  points[k+1]=h>.08?h:h<-.08?0:(h+.08)**2/.32
 }
 
 function plant(points,lift,clearance=0){
@@ -47,6 +49,17 @@ function plant(points,lift,clearance=0){
     // Release the flattened contact patch as the heel leaves the floor.
     if(lift&&x<4&&rest<1.4){
       points[k+1]+=lift*(rest-.34-y)*(1-smooth(x/4))*(1-smooth((rest-.42)/.98))
+    }
+    // Subtle incompressible soft-tissue spread around the planted heel fat pad,
+    // relaxing smoothly as the heel lifts off the floor.
+    if(lift<1&&x<2.8&&y<1.55){
+      const load=1-lift
+      const z=points[k+2]
+      const rim=load*smooth((2.6-x)/2.4)*bell((y-.52)/.46)*smooth((1.5-y)/.55)
+      const spread=.036*rim
+      const az=abs(z)
+      if(az>.6)points[k+2]+=Math.sign(z)*spread*smooth((az-.6)/1.6)
+      if(x<-.4)points[k]-=.65*spread*smooth((-x-.4)/2.2)
     }
     liftHeel(points,k,lift)
     // Let the knee advance slightly while the raised heel settles
@@ -111,6 +124,7 @@ export function posePoint(x,y,z,bones,t,out,offset){
 }
 export function rig(angles,spread=0,standing=false,lift=0){
   const bones=digits.map((_,i)=>joint(i,angles[i],standing))
+  bones.angles=angles
   bones.spread=spread
   bones.standing=standing
   bones.lift=standing?lift:0
@@ -126,11 +140,35 @@ export function forefoot(surface,material){
   const owner=new Int8Array(verts.length).fill(-1)
   const contact=new Float32Array(verts.length)
   const zone=new Float32Array(verts.length*2)
-  const moving=[],blended=[]
+  const moving=[],blended=[],tendons=[]
+  // Dorsal extensor tendon slip paths (little toe to hallux) for dynamic
+  // tendon tightening when individual toes dorsiflex (extend upward).
+  const slipPaths=[
+    [-.64,-3.18,13.85,.045],
+    [-.36,-2.06,14.78,.058],
+    [-.10,-.82,15.60,.072],
+    [.22,.56,16.10,.082],
+    [.86,2.38,15.85,.095]
+  ]
   verts.forEach((v,i)=>{
     const [x,y,z]=v
     flat.set(pointFoot(x,y,z),3*i)
     upright.set([x,y,z],3*i)
+    if(x>5.8&&x<17.4&&y>1.9&&y<6.8&&v[10]===0){
+      const ux=x-instepGain*smooth((x-3.75)/10.85)
+      const dorsal=smooth((y-2.0)/1.1)*smooth((ux-5.4)/2.2)
+      if(dorsal>.01){
+        let bestT=-1,bestW=0
+        for(let t=0;t<5;t++){
+          const [za,zb,hx,amp]=slipPaths[t]
+          const u=Math.min(1,max(0,(ux-4.8)/(hx-4.8)))
+          const zLine=za+(zb-za)*u
+          const w=dorsal*amp*smooth((hx+.9-ux)/1.9)*bell((z-zLine)/(t===4?.42:.32))
+          if(w>bestW){bestW=w;bestT=t}
+        }
+        if(bestW>.004)tendons.push([3*i+1,bestT,bestW])
+      }
+    }
     const weights=v.slice(3,8),w=max(...weights)
     const digit=w>0?weights.indexOf(w):-1
     meta[4*i]=-1
@@ -175,6 +213,16 @@ export function forefoot(surface,material){
         X+=weights[t]*(tmp[0]-x);Y+=weights[t]*(tmp[1]-y);Z+=weights[t]*(tmp[2]-z)
       }
       p.setXYZ(i,X,Y,Z)
+    }
+    // Dynamic dorsal extensor tendon relief as individual toes dorsiflex.
+    if(!covered&&bones.angles){
+      const a=bones.angles
+      if(a[0]>0||a[1]>0||a[2]>0||a[3]>0||a[4]>0){
+        for(const [k,t,w] of tendons){
+          const ext=max(0,a[t])
+          if(ext>0)p.array[k]+=w*Math.min(1,ext/.65)
+        }
+      }
     }
     // Reserve a quarter millimetre for the knit under the contact patch.
     if(bones.standing)plant(p.array,lift,covered?.026:0)

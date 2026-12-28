@@ -133,60 +133,87 @@ export function mannequin(map,projection){
       float forefoot=smoothstep(8.,16.3,skin.x);
       float pulp=smoothstep(.065,.79,f);
       float knuckle=gauss(toe.y/.174)*top*smoothstep(.04,.23,f);
-      // Keep the relief around the nails and the folds that describe
-      // flexion. The broader skin surface has a soft satin finish.
-      float crease=.36*folds(skin,f,top,pad,tissue)*(1.-.52*knuckle*(1.-smoothstep(.04,.52,abs(joint.z))));
-      float h=.00064*tissue+.00055*grain*close-.0048*crease+relief;
+      // Delicate silky relief around the nails and joint flexion creases,
+      // plus ultra-fine isotropic micro-satin texture at macro zoom.
+      float microGrain=noise(skin*44.5)*close;
+      float crease=.50*folds(skin,f,top,pad,tissue)*(1.-.32*knuckle*(1.-smoothstep(.04,.52,abs(joint.z))));
+      float h=.00072*tissue+.00060*grain*close+.00028*microGrain-.0072*crease+relief;
       vec3 Np=bump(N,h);
       float sockShadow=shade();
 
-      float heel=gauss((skin.x+1.61)/2.95)*gauss((skin.y-2.76)/2.31);
-      float ankle=gauss((skin.y-8.5)/1.66)*gauss((skin.x-.49)/1.44);
-      float ball=gauss((skin.x-14.49)/2.08)*gauss((skin.y-1.76)/1.97);
-      float sole=1.-smoothstep(.66,2.89,skin.y);
-      float blush=.34*heel+.10*ankle+.2*ball+.28*sole+.06*knuckle
-            +.91*gauss((f-.959)/.345)+.1*gauss((f-.08)/.28);
-      vec3 base=vec3(.996,.928,.907)+vec3(.012,.017,.019)*bloom
-            +.009*tint+.006*mottling+.004*tissue+.005*fine*grain;
-      base+=vec3(.027,-.088,-.066)*blush+vec3(.012,.023,.034)*sole;
-      base+=vec3(.019,.014,.011)*lip-vec3(.108,.134,.116)*bed;
-      base-=vec3(.038,.062,.049)*crease;
+      // Anatomical skin tone map: luminous fair ivory-peach with restrained,
+      // natural capillary warmth on pads, heel/sole border and knuckles, and
+      // clearer creamy-ivory luminosity over taut bony/tendon landmarks.
+      float heel=gauss((skin.x+1.65)/2.95)*gauss((skin.y-2.55)/2.25);
+      float ankle=gauss((skin.y-8.1)/1.55)*gauss((skin.x-.55)/1.45);
+      float latMal=gauss((skin.y-6.7)/1.25)*gauss((skin.x-.05)/1.25)*smoothstep(-1.4,-2.4,skin.z);
+      float medMal=gauss((skin.y-8.0)/1.30)*gauss((skin.x-1.1)/1.30)*smoothstep(1.4,2.4,skin.z);
+      float achillesRidge=gauss((skin.x+2.95)/.85)*gauss(skin.z/.75)*smoothstep(3.5,6.5,skin.y)*(1.-smoothstep(12.,16.,skin.y));
+      float bony=clamp(latMal+medMal+.75*achillesRidge+.40*gauss((skin.x-9.5)/4.2)*smoothstep(2.4,4.2,skin.y),0.,1.);
+      float ball=gauss((skin.x-14.45)/2.15)*gauss((skin.y-1.65)/1.85);
+      float sole=1.-smoothstep(.55,2.55,skin.y);
+      float borderBlush=gauss((skin.y-1.05)/.72)*smoothstep(1.8,3.2,abs(skin.z))*smoothstep(-2.,15.,skin.x);
+      float blush=.30*heel+.07*ankle+.18*ball+.26*sole+.09*borderBlush+.06*knuckle
+            +.64*gauss((f-.955)/.345)+.09*gauss((f-.08)/.28);
+      vec3 base=vec3(.996,.929,.906)+vec3(.011,.015,.017)*bloom
+            +.008*tint+.005*mottling+.004*tissue+.004*fine*grain;
+      base+=vec3(.018,-.072,-.056)*blush+vec3(.010,.020,.028)*sole;
+      base+=vec3(.009,.015,.017)*bony;
+      base+=vec3(.020,.014,.010)*lip-vec3(.112,.140,.122)*bed;
+      base-=vec3(.036,.060,.048)*crease;
 
-      // Soft diffuse transport through the pads and a smoother outer
-      // layer. Use the full relief normal only for surface reflections.
-      vec3 wrap=vec3(.723,.55,.505)+.11*pulp;
-      float lighting=dot(normalize(mix(N,Np,.24)),L);
-      vec3 D=clamp((lighting+wrap)/(1.+wrap),0.,1.);
-      vec3 key=vec3(.516,.522,.516)*D*mix(vec3(.56,.44,.43),vec3(1.),light.y);
-      float fill=clamp(.49+.51*dot(N,F),0.,1.);
-      vec3 bounce=vec3(.363,.358,.379)+vec3(.187,.195,.2)*fill;
-      vec3 color=base*(key+bounce);
-      float slope=1.-clamp(abs(N.z),0.,1.);
+      // Physically-inspired chromatic subsurface scattering (SSS):
+      // Sculpted directional depth so tendons, malleoli, Achilles hollows and
+      // toe contours read unmistakably, while luminous fair-ivory studio fill
+      // and warm hemoglobin terminator wrap keep skin supple and translucent.
+      float thin=clamp(pulp+.55*web+.40*achillesRidge+.25*borderBlush,0.,1.);
+      vec3 wrap=vec3(.58,.43,.37)+vec3(.11,.065,.048)*thin;
+      vec3 Ndiff=normalize(mix(N,Np,.48));
+      float ndl=dot(Ndiff,L);
+      vec3 D=clamp((ndl+wrap)/(1.+wrap),0.,1.);
+      // Subtle warm hemoglobin scatter band right along the shadow terminator.
+      float sssBand=exp(-pow((ndl+.08)/.40,2.))*(.45+.55*thin);
+      vec3 sssGlow=vec3(.082,.030,.018)*sssBand*mix(.45,1.,light.y);
+      vec3 key=vec3(.552,.546,.534)*D*mix(vec3(.58,.45,.43),vec3(1.),light.y);
+      float fill=clamp(.48+.52*dot(Ndiff,F),0.,1.);
+      vec3 bounce=vec3(.336,.332,.352)+vec3(.192,.196,.206)*fill;
+      vec3 color=base*(key+bounce+sssGlow);
+      float nDotV=clamp(abs(N.z),0.,1.);
+      float slope=1.-nDotV;
       float edge=slope*slope;
+      float skinFresnel=.022+.978*pow(slope,5.);
 
-      // A broad satin reflection under a finer, grazing-angle sheen.
-      // The creases, sole and contact shadows retain more diffuse light.
-      float satin=(.72+.14*top+.05*forefoot)*(1.-.29*pad-.28*crease);
-      float spec=pow(max(0.,dot(Np,normalize(L+V))),14.);
-      float soft=pow(max(0.,dot(Np,normalize(F+V))),18.);
-      float strip=pow(max(0.,dot(Np,normalize(vec3(-.32,.22,1.)))),34.);
+      // Soft matte-satin skin reflection (no waxy plastic glare) + silky velvet rim.
+      float satin=(.68+.12*top+.05*forefoot)*(1.-.32*pad-.30*crease);
+      float spec=pow(max(0.,dot(Np,normalize(L+V))),15.);
+      float broad=pow(max(0.,dot(Np,normalize(L+V))),8.);
+      float soft=pow(max(0.,dot(Np,normalize(F+V))),16.);
+      float strip=pow(max(0.,dot(Np,normalize(vec3(-.32,.22,1.)))),32.);
       vec3 rimDir=normalize(vec3(.66,.68,-.37));
-      float rim=pow(max(0.,dot(Np,normalize(rimDir+V))),14.);
-      vec3 shine=vec3(1.,.991,.987)*((.056*spec+.023*strip)*light.y+.036*soft)
-            +vec3(.937,.956,1.)*(.111*rim+.056*edge);
-      color+=shine*satin*(1.-.64*web)*(1.-.43*knuckle);
-      color+=vec3(.081,.057,.051)*edge*(.65+.31*blush)*(1.-.74*web);
-      color*=mix(vec3(.659,.516,.539),vec3(1.),light.x);
-      // Scatter warm light across the shared web, retaining a darker
-      // occlusion line farther down each separate toe.
-      color+=vec3(.123,.081,.063)*web*(1.-light.x);
-      float sideLight=max(0.,dot(N,normalize(vec3(-.85,.54,.15))));
-      color+=(standing?.052:.04)*(sideLight-.47)*vec3(1.,.944,.88)*light.x;
+      float rim=pow(max(0.,dot(Np,normalize(rimDir+V))),13.);
+      float velvet=pow(slope,3.6);
+      vec3 shine=vec3(1.,.992,.986)*((.042*spec+.020*broad+.014*strip)*light.y+.028*soft)
+            +vec3(.952,.964,1.)*(.082*rim+.048*velvet+.036*skinFresnel);
+      color+=shine*satin*(1.-.64*web)*(1.-.38*knuckle);
+      // Delicate warm backlit translucency on thin toe edges (never sunburned).
+      color+=vec3(.062,.038,.032)*edge*(.55+.35*thin+.18*blush)*(1.-.72*web);
+
+      // Multi-bounce colored inter-toe occlusion: light bouncing between
+      // adjacent fair toes shifts into warm luminous peach-coral before
+      // deepening into a soft warm shadow inside the tightest cleft.
+      vec3 aoBounce=pow(vec3(max(.001,light.x)),vec3(.80,1.09,1.18));
+      color*=mix(vec3(.66,.51,.52),aoBounce,.78);
+      color+=vec3(.112,.068,.052)*web*(1.-light.x)*smoothstep(.08,.65,light.x);
+      float sideLight=max(0.,dot(Ndiff,normalize(vec3(-.85,.54,.15))));
+      color+=(standing?.050:.040)*(sideLight-.46)*vec3(1.,.944,.88)*light.x;
       if(standing){
-        color*=vec3(.997,.994,.968);
-        color+=vec3(.041,.012,.004)*slope*blush;
-        color+=vec3(.017,.028,.038)*smoothstep(.52,.94,slope)*(1.-pad);
-        color*=mix(vec3(.76,.59,.57),vec3(1.),smoothstep(-.18,.65,local.y));
+        color*=vec3(.997,.994,.970);
+        // Subtle warm studio floor bounce near the contact rim.
+        color+=vec3(.026,.017,.010)*smoothstep(1.5,.18,local.y)*(1.-.5*pad);
+        color+=vec3(.034,.012,.005)*slope*blush;
+        color+=vec3(.016,.024,.032)*smoothstep(.52,.94,slope)*(1.-pad);
+        // Ground contact AO deepening crisply right where the sole meets y=0.
+        color*=mix(vec3(.74,.58,.56),vec3(1.),smoothstep(-.15,.62,local.y));
         // Shadow beneath the pleats, warmth over the knee and soft
         // occlusion on the facing surfaces of the thighs.
         float thigh=smoothstep(51.,70.,local.y);
@@ -198,7 +225,7 @@ export function mannequin(map,projection){
         color+=vec3(.019,-.049,-.044)*gauss((local.y-47.7)/3.6)*smoothstep(.5,5.,local.x);
         color+=vec3(.005,-.023,-.019)*gauss((local.y-${cuffHeight})/.76)*sockShadow;
       }
-      // Compress highlights before the display clamp to retain curvature.
+      // Smooth highlight shoulder compression to preserve delicate curvature.
       vec3 excess=max(color-.92,vec3(0.));
       color=min(color,vec3(.92))+.08*(1.-exp(-excess/.08));
       color*=1.-vec3(.176,.207,.225)*sockShadow;

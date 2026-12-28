@@ -39,23 +39,27 @@ export function shapePlate(v,t){
   const support=smooth((height+.53)/.20)*smooth((.22-height)/.09)
   const u=local.dot(along)/length,w=local.dot(across)/width
   if(Math.abs(u)>2||Math.abs(w)>2)return
-  // Tuck the root under the proximal fold. Keep the distal corners
-  // broad so they follow the sides of the pad as the nail turns down.
-  const y=w/(1+taper*u-(u<0 ? .06 : .012)*u*u+.013*w*u)
-  const x=u+(u<0 ? .21 : arc)*u*y*y+slant*y*smooth((u+.8)/1.65)
+  // Tuck the root cleanly under a gracefully arched proximal fold. Keep
+  // the distal corners broad so they follow the sides of the pad smoothly.
+  const y=w/(1+taper*u-(u<0 ? .068 : .012)*u*u+.013*w*u)
+  const x=u+(u<0 ? .255 : arc)*u*y*y+slant*y*smooth((u+.8)/1.65)
   const distance=(Math.sqrt(Math.hypot(x*x,y*y))-1)*width
   v[8]=x;v[9]=y
   v[10]=support*Math.max(0,Math.min(1,.5-distance/.28))
-  if(distance>.14)return
+  if(distance>.15)return
   const edge=smooth((x-.48)/.48)
-  const surface=-arch*u*u-crown*w*w*(.86+.14*w*w+.26*edge)+.024*width*edge*w
-  // Raise a narrow cuff of skin around the root and lateral grooves.
-  // Leave the front clear for the thin overhanging cut edge.
-  const rim=1-edge*smooth((1.12-Math.abs(y))/.35)
-  const cuff=.021*rim*Math.exp(-((distance-.078)**2)/.0034)
-  const groove=.013*rim*Math.exp(-((distance-.004)**2)/.0017)
-  const lip=.013*(1-rim)*smooth((.054-distance)/.094)
-  const delta=(surface+cuff+lip-groove-height)*support*smooth((.14-distance)/.16)
+  const prox=1-smooth((x+.88)/.58)
+  const surface=-arch*u*u-crown*w*w*(.84+.16*w*w+.24*edge)+.024*width*edge*w
+  // Raise a crisp, delicately rolled periungual cuff around the cuticle
+  // (slightly fuller proximally) and lateral grooves, with a clean recessed
+  // sulcus. Leave the distal margin clear for a thin overhanging free edge
+  // and a subtle hyponychium tuck beneath it.
+  const rim=1-edge*smooth((1.10-Math.abs(y))/.32)
+  const cuff=(.022+.007*prox)*rim*Math.exp(-((distance-.066)**2)/.0026)
+  const groove=(.015+.004*prox)*rim*Math.exp(-((distance-.003)**2)/.0013)
+  const lip=.0155*(1-rim)*smooth((.028-distance)/.056)
+  const hypo=.008*(1-rim)*Math.exp(-((distance-.036)**2)/.0015)
+  const delta=(surface+cuff+lip-groove-hypo-height)*support*smooth((.15-distance)/.17)
   v[0]+=delta*normal.x
   v[1]+=delta*normal.y
   v[2]+=delta*normal.z
