@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#faf7f4">
+<title>Filament Cel · 丝袜动漫渲染研究</title>
+<style>
+*{box-sizing:border-box}
+:root{--accent:#c24f60;--ink:#322c44;--muted:#746d80;--border:#e6dfe3;--paper:#fffcf9;--float:rgba(255,253,251,.92)}
+body{margin:0;color:var(--ink);font:14px/1.4 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;display:flex;height:100dvh;overflow:hidden;background:var(--paper);user-select:none;-webkit-user-select:none}
+button,input{font:inherit;color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+button{border:0;background:none;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;border-radius:9px;transition:background .16s,color .16s}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:hover{background:#f5e8eb;color:#a74458}
+button[aria-pressed=true]{background:var(--ink);color:white}
+button:disabled,label:has(:disabled){opacity:.45;cursor:default}input:disabled{cursor:default}
+svg{height:19px;width:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[hidden]{display:none!important}
+main{position:relative;isolation:isolate;flex:1;overflow:hidden;background:linear-gradient(138deg,#dfd9eb,#f8e6e8 61%,#f3dadd)}
+main::before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(150deg,transparent 0 22%,#fffcf5bb 22.2% 23.9%,transparent 24.1% 26%,#fff9f0db 26.3% 57%,transparent 57.2% 59.2%,#fff7ebbf 59.4% 73.7%,transparent 74%);mask:linear-gradient(50deg,#0003,#000 45%)}
+#petals{position:absolute;inset:0;width:100%;height:100%;z-index:-1;stroke:none}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+header{position:absolute;left:26px;top:24px;pointer-events:none;background:var(--float);box-shadow:0 3px 14px #40234209;border-radius:16px;padding:14px 18px}
+h1{font:italic 28px/.98 Georgia,"Times New Roman",serif;letter-spacing:-1.6px;margin:0;display:flex;align-items:center;gap:9px}
+h1 em{color:var(--accent)}
+h1 svg{width:26px;height:26px;color:#cb576e;stroke:none;fill:currentColor;transform:rotate(-16deg)}
+header p{margin:8px 0 0 4px;color:#74677b;font-weight:500;font-size:11px;letter-spacing:2.05px}
+.float{position:absolute;display:flex;gap:3px;padding:5px;background:var(--float);box-shadow:0 5px 21px #4924520c,0 1px 3px #4924520a;border-radius:15px;border:1px solid #fffc}
+#styles{top:27px;right:28px}
+#styles button{padding:0 16px;height:33px;font-size:13px}
+#tools{left:28px;top:48%;transform:translateY(-50%);flex-direction:column;gap:5px}
+#tools button{width:50px;height:57px;flex-direction:column;gap:4px;font-size:11px}
+#tools svg{width:22px;height:22px}
+#zoom{bottom:30px;right:26px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
+#zoom button{height:30px;min-width:29px}
+#zoom svg{width:15px}
+#scale{width:42px}
+#clean{margin-left:3px;border-left:1px solid var(--border);border-radius:0 8px 8px 0;padding:0 6px 0 10px}
+.clean aside,.clean .float,.clean header,.clean #hint,.clean #control{display:none}
+.clean #compare span{top:22px}
+.clean canvas{cursor:default}
+.clean main:after{content:"双击画面恢复界面";position:absolute;bottom:24px;left:50%;transform:translateX(-50%);padding:7px 15px;font-size:12px;border-radius:22px;background:var(--float);animation:fade 2s forwards;pointer-events:none}
+@keyframes fade{0%,65%{opacity:1}100%{opacity:0}}
+#shots{bottom:29px;left:50%;transform:translateX(-50%);font-size:13px}
+#shots button{min-width:62px;height:36px;padding:0 11px}
+#hint{background:#fff9f5df;padding:5px 11px;border-radius:20px;position:absolute;bottom:84px;left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap;color:#786a7e;letter-spacing:.3px;pointer-events:none;text-shadow:0 0 4px #fff,0 0 8px #fff}
+#loading{position:absolute;inset:0;display:grid;place-items:center;background:#fff9f3;text-align:center;padding:30px}
+#compare{position:absolute;inset:0;pointer-events:none;--split:50%}
+#divider{position:absolute;top:0;left:var(--split);transform:translateX(-50%);width:24px;height:100%;border-radius:0;cursor:ew-resize;touch-action:none;pointer-events:auto;background:none}
+#divider:before{content:"";height:100%;width:2px;background:white;box-shadow:0 0 6px #44244944}
+#divider svg{position:absolute;top:46%;height:36px;width:36px;padding:6px;border-radius:50%;background:white;box-shadow:0 2px 8px #26182935}
+#compare span{position:absolute;top:118px;right:25px;padding:4px 12px;color:white;font-size:12px;border-radius:40px;background:#42374fa3}
+#compare span:first-child{right:auto;left:25px}
+aside{width:clamp(278px,23vw,326px);border-left:1px solid #45365816;overflow:auto;scrollbar-width:thin;display:flex;flex-direction:column}
+#control,#close{display:none}
+.sheet{padding:clamp(22px,3.7vh,44px) 26px 22px;display:flex;flex-direction:column;gap:clamp(18px,3vh,32px);min-height:min-content;flex:1}
+section{display:grid;gap:clamp(12px,1.72vh,21px)}
+section+section{border-top:1px solid var(--border);padding-top:clamp(17px,2.8vh,30px)}
+.row{display:flex;align-items:center;justify-content:space-between}
+h2,h3{margin:0;display:flex;align-items:center;gap:9px;font-weight:600;font-size:16px}
+h2{font-size:20px;letter-spacing:1px}
+h3 svg{color:var(--accent)}
+#reset{font-size:12px;color:var(--muted);padding:6px 5px}
+#reset svg{width:15px;height:15px}
+label,.field{font-size:13px}
+output{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#colors{display:flex;justify-content:space-between;margin:12px 3px 1px;gap:12px}
+#colors button{background:var(--swatch);border-radius:50%;width:31px;height:31px;border:1px solid #352e451f}
+#colors button[aria-pressed=true],#colors button:hover{outline:1.6px solid var(--accent);outline-offset:3px}
+input[type=range]{display:block;appearance:none;width:100%;height:18px;margin:5px 0 0;background:linear-gradient(to right,var(--accent) var(--p),#ebe5e7 var(--p)) center/100% 4px no-repeat;accent-color:var(--accent)}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:var(--paper);border:2px solid var(--accent);box-shadow:0 1px 4px #683e5524}
+input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:var(--paper);border:2px solid var(--accent)}
+input[type=checkbox]{appearance:none;width:32px;height:19px;border-radius:12px;background:#d9d4dd;margin:0;padding:3px}
+input[type=checkbox]:after{content:"";display:block;width:13px;height:13px;background:white;border-radius:50%;transition:transform .2s}
+input[type=checkbox]:checked{background:var(--accent)}
+input[type=checkbox]:checked:after{transform:translateX(13px)}
+label:has(input[type=checkbox]){cursor:pointer}
+.group{display:flex;padding:4px;border-radius:11px;background:#f1ecee;gap:4px}
+.group button{height:33px;font-size:13px;flex:1;color:var(--muted)}
+.group [aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 5px #41214219;font-weight:600;border-radius:8px}
+.actions{display:flex;gap:8px}
+.actions button{border:1px solid var(--border);height:38px;flex:1;font-size:13px}
+.actions button svg{width:16px}
+#restore{color:var(--accent)}
+#restore:hover{background:#fae8ed}
+@media(min-width:901px) and (max-height:790px){
+ .sheet{padding:18px 22px;gap:14px}section{gap:10px}section+section{padding-top:15px}
+}
+@media(max-width:1110px){
+ #zoom{top:95px;bottom:auto;right:28px}
+ #compare span{top:154px}
+}
+@media(max-width:900px),(max-height:620px){
+ aside{position:absolute;right:14px;top:79px;border:1px solid #59436121;background:var(--paper);border-radius:18px;box-shadow:0 6px 46px #39223a29;max-height:calc(100% - 94px);display:none;width:min(308px,92%);z-index:3}
+ aside.open{display:flex}.sheet{padding:21px;gap:19px}section{gap:14px}section+section{padding-top:17px}
+ #control,#close{display:flex}
+ #control{top:22px;right:20px;padding:11px}
+ #styles{top:22px;right:74px}header{left:22px;top:22px}#tools{left:20px}#zoom{top:85px;right:20px;bottom:auto}
+}
+@media(max-width:640px){
+ header{left:15px;top:13px;padding:10px 12px}h1{font-size:25px;gap:5px;letter-spacing:-1px}h1 svg{width:23px;height:23px}
+ header p{font-size:9px;letter-spacing:2px;margin:5px 0 0}#control{top:18px;right:15px}
+ #styles{left:15px;right:auto;top:86px}#styles button{padding:0 11px;height:31px;font-size:12px}
+ #zoom{right:15px;top:86px}#zoom button{height:31px}
+ #shots{bottom:max(18px,env(safe-area-inset-bottom));width:max-content}
+ #shots button{min-width:clamp(44px,14.5vw,63px);padding:0 4px}#hint{bottom:135px;font-size:11px}
+ #tools{left:50%;top:auto;bottom:76px;transform:translateX(-50%);flex-direction:row}
+ #tools button{width:70px;height:32px;flex-direction:row;font-size:12px}#tools svg{width:16px;height:16px}
+ #compare span{top:149px;right:15px}#compare span:first-child{left:15px}
+}
+@media(max-width:900px) and (max-height:765px){
+ .sheet{padding:12px 18px;gap:10px}section{gap:8px}section+section{padding-top:12px}
+}
+@media(max-width:370px){
+ #zoom{right:8px}#zoom button{min-width:22px}#scale{width:35px}#clean{padding:0 2px 0 6px}
+ #styles{left:8px}#styles button{padding:0 8px}
+}
+@media(max-height:540px){
+ header p,#hint,#zoom{display:none}header{top:10px;left:12px;padding:10px}h1{font-size:23px}h1 svg{width:22px}
+ #tools{left:12px;top:49%;bottom:auto;transform:translateY(-50%);flex-direction:column}
+ #tools button{width:37px;height:36px;font-size:0;gap:0}#tools svg{width:18px}
+ #shots{bottom:10px}#styles,#control{top:10px}#styles{left:auto;right:70px}#compare span{top:63px}
+}
+#toeStrip{bottom:86px;left:50%;transform:translateX(-50%);padding:5px 7px;gap:5px;align-items:center;max-width:calc(100% - 16px)}
+#toeStrip button{height:33px;min-width:48px;padding:0 9px;font-size:13px}
+#toePlay{background:var(--ink);color:white}
+#toePlay svg{width:14px;height:14px;fill:currentColor}
+#toeTime{width:clamp(78px,15vw,140px);min-width:0;flex-shrink:1}
+#phaseName{font-size:12px;color:#9a475d;min-width:28px}
+#toeStrip:not([hidden])~#hint{display:none}
+#toeSettings{display:grid;gap:10px}
+@media(max-width:640px) and (min-height:541px){
+ #toeStrip{bottom:128px;gap:4px}
+ #toeStrip button{padding:0 5px;min-width:40px;font-size:12px}
+ #toeTime{width:24vw}
+}
+@media(max-height:540px){#toeStrip{bottom:63px;padding:3px}#toeStrip button{height:26px}}
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice" id="petals" aria-hidden="true">
+    <defs>
+      <path id="petal" d="M0 0Q-18 -10 -7 -33Q-3 -31 0 -25L4 -34Q18 -15 0 0" fill="currentColor"/>
+      <path id="spark" d="M0 21Q2 1 13 0Q1 -1 0 -21Q-1 -1 -13 0Q-2 1 0 21" fill="white"/>
+    </defs>
+    <g color="#eea4b1" opacity=".52">
+      <use href="#petal" transform="translate(154 526) rotate(60) scale(1.2 .88)"/>
+      <use href="#petal" transform="translate(210 618) rotate(-58) scale(.61 .86)"/>
+      <use href="#petal" transform="translate(885 188) rotate(53) scale(1.08)"/>
+      <use href="#petal" transform="translate(800 221) rotate(-110) scale(.56 .43)"/>
+      <use href="#petal" transform="translate(917 491) rotate(-42) scale(.65 1)"/>
+      <use href="#petal" transform="translate(692 701) rotate(-112) scale(.47 .84)"/>
+      <use href="#petal" transform="translate(254 209) rotate(112) scale(.57 .84)"/>
+      <use href="#petal" transform="translate(71 707) rotate(117) scale(1.84 2.2)" opacity=".47"/>
+      <use href="#petal" transform="translate(992 567) rotate(-143) scale(1.2 1.6)" opacity=".63"/>
+    </g>
+    <use href="#spark" x="770" y="158"/><use href="#spark" transform="translate(793 139) scale(.4)"/>
+    <use href="#spark" x="189" y="409"/><use href="#spark" transform="translate(212 428) scale(.43)"/>
+    <use href="#spark" transform="translate(859 640) scale(.62)"/>
+  </svg>
+  <canvas aria-label="三维丝袜模型，拖动旋转，滚轮或双指缩放"></canvas>
+  <div id="compare" hidden>
+    <span>写实</span><span>动漫</span>
+    <button id="divider" role="slider" aria-label="写实画面占比" aria-valuemin="2" aria-valuemax="98" aria-valuenow="50">
+      <svg viewBox="0 0 24 24"><path d="m8 8-4 4 4 4m8-8 4 4-4 4"/></svg>
+    </button>
+  </div>
+  <header>
+    <h1><svg viewBox="-18 -18 36 36" aria-hidden="true"><path id="bud" d="M0 -2 Q-10 -7 -3 -17 L0 -14 3 -17 Q10 -7 0 -2"/><use href="#bud" transform="rotate(72)"/><use href="#bud" transform="rotate(144)"/><use href="#bud" transform="rotate(216)"/><use href="#bud" transform="rotate(288)"/></svg><span>Filament <em>Cel</em></span></h1>
+    <p>丝袜材质研究 · 动漫渲染</p>
+  </header>
+  <nav id="styles" class="float" aria-label="渲染方式">
+    <button data-style="cel">动漫</button><button data-style="split">对比</button><button data-style="original">写实</button>
+  </nav>
+  <button id="control" class="float" aria-controls="panel" aria-expanded="false" aria-label="画面调节"><svg viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h9m4 0h3"/><circle cx="10" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button>
+  <nav id="tools" class="float" aria-label="拖动工具">
+    <button data-tool="orbit"><svg viewBox="0 0 24 24"><path d="M18 16c3-1 4-2 4-4 0-3-4-5-10-5S2 9 2 12s4 5 10 5h1m-3-3 3 3-3 3"/><path d="M8 10C8 6 10 2 12 2s4 4 4 10c0 4-.7 7-2 9"/></svg>旋转</button>
+    <button data-tool="pull"><svg viewBox="0 0 24 24"><path d="M7 11V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7c0 9-10 8-12 5l-4-7c-1-2 1-3 2-2l2 2z"/></svg>拉扯</button>
+    <button data-tool="cut"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8 8l12 12M8 16 20 4"/></svg>抽丝</button>
+  </nav>
+  <nav id="shots" class="float" aria-label="镜头">
+    <button data-shot="pair">双脚</button><button data-shot="arch">足弓</button><button data-shot="toes">袜尖</button><button data-shot="ankle">脚踝</button><button data-shot="all">全景</button><button data-shot="cuff">袜口</button>
+  </nav>
+  <div id="zoom" class="float">
+    <button id="minus" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button>
+    <button id="scale" title="恢复镜头">100%</button>
+    <button id="plus" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></button>
+    <button id="clean" aria-label="隐藏界面，双击画面恢复" title="隐藏界面 (H) · 双击画面恢复"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+  </div>
+  <div class="float" id="toeStrip" hidden role="group" aria-label="脚趾动作预览">
+    <button id="toePlay">屈伸</button>
+    <input id="toeTime" type="range" min="0" max="1000" value="0" aria-label="屈伸进度">
+    <span id="phaseName">放松</span>
+    <button id="toeAngle">俯视</button>
+    <button id="toeCover">脱袜</button>
+  </div>
+  <div id="hint"></div>
+  <div id="loading" role="status">正在构建模型…</div>
+</main>
+<aside id="panel" aria-label="画面调节">
+  <div class="sheet">
+    <div class="row">
+      <h2>画面调节</h2>
+      <button id="reset"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 3 8M3 5v6h6"/></svg>重置</button>
+      <button id="close" aria-label="收起"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    </div>
+    <section>
+      <div class="field"><div class="row">袜色<output id="colorName"></output></div>
+        <div id="colors">
+          <button aria-label="墨黑" title="墨黑" data-color="#181621" style="--swatch:#302c42"></button>
+          <button aria-label="暮紫" title="暮紫" data-color="#533365" style="--swatch:#755282"></button>
+          <button aria-label="靛蓝" title="靛蓝" data-color="#1e3c61" style="--swatch:#435d88"></button>
+          <button aria-label="莓红" title="莓红" data-color="#84243f" style="--swatch:#aa4461"></button>
+          <button aria-label="月白" title="月白" data-color="#f2eaf3" style="--swatch:#faf6fa"></button>
+        </div>
+      </div>
+      <label><span class="row">脚型风格化<output for="shape"></output></span><input id="shape" type="range" min="0" max="100" value="100"></label>
+      <label><span class="row">厚度<output for="denier"></output></span><input id="denier" type="range" min="5" max="120" value="20"></label>
+      <label><span class="row">丝光强度<output for="gloss"></output></span><input id="gloss" type="range" min="0" max="100" value="50"></label>
+      <label><span class="row">动漫描边<output for="ink"></output></span><input id="ink" type="range" min="0" max="3" step=".1" value="1.8"></label>
+      <div id="trim" class="group" role="group" aria-label="动漫脚踝饰品">
+        <button data-trim="plain">素面</button><button data-trim="sakura">樱花</button><button data-trim="bow">缎带</button>
+      </div>
+      <label class="row">显示丝袜<input type="checkbox" id="covered" checked></label>
+    </section>
+    <section>
+      <h3><svg viewBox="0 0 24 24"><path d="M5 5q0-3 3-1l12 7q2 1 0 2L8 20q-3 2-3-1Z"/></svg>动作</h3>
+      <div class="group"><button data-motion="rest">静止</button><button data-motion="walk">抬跟</button><button data-motion="wave">屈伸</button></div>
+      <div id="toeSettings" hidden>
+        <label><span class="row">屈伸幅度<output for="strength"></output></span><input id="strength" type="range" min="0" max="100" value="90"></label>
+        <label><span class="row">屈伸速度<output for="speed"></output></span><input id="speed" type="range" min="20" max="150" step="5" value="100"></label>
+      </div>
+      <label><span class="row">抬跟幅度<output for="lift"></output></span><input id="lift" type="range" min="0" max="100" value="76"></label>
+    </section>
+    <section>
+      <h3><svg viewBox="0 0 24 24"><path d="m12 2 10 6-10 6L2 8ZM2 12l10 6 10-6M2 16l10 6 10-6"/></svg>织物实验</h3>
+      <div class="actions"><button id="openTip">撕开袜尖</button><button id="restore">修复丝袜</button></div>
+    </section>
+  </div>
+</aside>
+<!-- entry -->
+</body>
+</html>

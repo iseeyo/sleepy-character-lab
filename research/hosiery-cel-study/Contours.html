@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>月白樱花 · 轮廓对比</title>
+<style>
+*{box-sizing:border-box}
+body{color:#322c44;background:#fffcfa;margin:0;font:15px/1.55 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+main{width:min(94%,1120px);margin:auto;padding:clamp(14px,3vh,32px) 0}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{margin:0;font:italic 600 clamp(23px,3vw,30px) Georgia,serif;letter-spacing:-1px}
+em{color:#bf4a63}
+a{font-size:14px;text-decoration:none;color:#9e3652;font-weight:600}
+nav{margin:22px auto 13px;flex-wrap:wrap}
+h2{margin:0;font-size:18px;letter-spacing:1px}
+nav div{display:flex;background:#f4edef;border-radius:12px;padding:4px}
+button{padding:6px 16px;border:0;color:#635972;border-radius:9px;background:transparent;font:inherit;font-size:14px;cursor:pointer}
+button[aria-pressed=true]{background:#383048;color:#fff}
+figure{margin:0 auto;max-width:100%;width:min(100%,calc(67vh * var(--ratio)));position:relative;border-radius:20px;box-shadow:0 12px 38px #523b5811;overflow:hidden;isolation:isolate;user-select:none}
+img{display:block;width:100%;pointer-events:none}
+#before{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+span{position:absolute;top:16px;padding:5px 14px;font-size:13px;letter-spacing:1px;border-radius:18px;background:#433750b3;color:white}
+#old{left:16px}#fresh{right:16px;background:#943954c9}
+i{position:absolute;top:0;bottom:0;left:var(--cut);width:2px;transform:translateX(-1px);background:white;box-shadow:0 0 8px #583e6277}
+i:after{content:"‹ ›";position:absolute;left:50%;top:var(--grip,50%);transform:translate(-50%,-50%);width:38px;height:38px;display:grid;place-items:center;font:24px/1 system-ui;background:white;box-shadow:0 3px 15px #50335833;border-radius:50%}
+input{appearance:none;border:0;margin:0;position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
+figure:focus-within{outline:2px solid #aa4562;outline-offset:3px}
+article{width:fit-content;max-width:100%;margin:auto}
+footer{margin-top:17px;font-size:13px;color:#80748b;flex-wrap:wrap}
+p{margin:0;font-size:15px;color:#413951}
+@media(max-width:730px){
+ nav{margin:24px 0 15px}nav div{width:100%}button{flex:1}
+ button{padding-inline:6px;white-space:nowrap}
+ figure{border-radius:13px;width:100%}span{font-size:11px;top:10px;padding:4px 9px}#old{left:10px}#fresh{right:10px}
+ i:after{font-size:19px;width:30px;height:30px}footer{gap:8px}
+}
+</style>
+<main>
+  <header><h1>Filament <em>Cel</em></h1><a href="Filament-Cel.html">进入三维演示 →</a></header>
+  <article>
+    <nav><h2>月白樱花 · 轮廓对比</h2><div role="group" aria-label="选择视角">
+      <button data-view="oblique">左脚足弓</button>
+      <button data-view="snow">双脚</button><button data-view="arch">抬跟</button><button data-view="flat">平放</button>
+    </div></nav>
+    <figure style="--cut:50%;--ratio:1.6">
+      <img id="after" alt=""><img id="before" alt="">
+      <span id="old"></span><span id="fresh"></span>
+      <i aria-hidden="true"></i>
+      <input type="range" aria-label="左图显示比例" min="0" max="100" value="50" step="0.1">
+    </figure>
+    <footer><p aria-live="polite"></p>拖动白线对比，双击回到中间。</footer>
+  </article>
+</main>
+<script>
+const $=s=>document.querySelector(s)
+const range=$('input')
+function slide(x){
+  range.value=x
+  $('figure').style.setProperty('--cut',range.value+'%')
+  $('#old').hidden=x<21
+  $('#fresh').hidden=x>79
+  range.setAttribute('aria-valuetext',$('#old').textContent+' '+Math.round(range.value)+'%')
+}
+function view(name){
+  const notes={
+    oblique:'第四版 · 抬跟 76%。看脚跟前方的凹口和内侧弧线。',
+    snow:'观察脚踝到前掌的过渡，以及脚背高光的走向。',
+    arch:'沿脚背看到袜尖，比较抬跟时前掌转折的弧度。',
+    flat:'沿地面看足弓下方的留白，脚跟与前掌仍然贴地。'
+  }
+  const arch=name==='oblique'
+  $('figure').style.setProperty('--ratio',arch?865/636:name==='snow'?1040/760:982/614)
+  $('figure').style.setProperty('--grip',arch?'30%':'50%')
+  $('#old').textContent=arch?'调整前':'第二版'
+  $('#fresh').textContent=arch?'调整后':'第三版'
+  $('#before').alt=$('#old').textContent+'轮廓'
+  $('#after').alt=$('#fresh').textContent+'轮廓'
+  $('#after').src=arch?'oblique.png':'third-'+name+'.png'
+  $('#before').src=arch?'previous-arch.png':'second-'+name+'.png'
+  $('p').textContent=notes[name]
+  for(const b of document.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.view===name)
+  slide(arch?26:50)
+}
+range.oninput=()=>slide(range.valueAsNumber)
+range.ondblclick=()=>slide(50)
+for(const b of document.querySelectorAll('button'))b.onclick=()=>view(b.dataset.view)
+view(location.hash==='#arch'?'arch':'oblique')
+</script>
+</html>

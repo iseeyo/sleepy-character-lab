@@ -23,3 +23,9 @@ V4-A.6 从 16 个固定视角生成 192 帧，先处理前后脚的遮挡、侧�
 - [demo/](demo/) 提供最终版网页、单文件 ZIP 和动图。在本目录运行 `node demo/build.mjs` 即可刷新它们。脚本优先读取本地最终 MP4，也可从现有网页读取内嵌视频。需要 Node.js、FFmpeg、ffprobe 和 zip。
 - [ivory-360-v4a/](ivory-360-v4a/) 保存 V4-A.6 的补帧、校正和复核工具。原始素材与实验输入仅保存在本机，不随仓库分发。
 - [校验清单](checksums.sha256) 覆盖仓库里的三个成品。在本目录运行 `shasum -a 256 -c checksums.sha256` 可验证文件完整性。
+
+## 丝袜材质调研
+
+[Filament Cel 第四版 · 月白樱花](hosiery-cel-study/README.md) · [离线演示](hosiery-cel-study/Filament-Cel.html) · [穿袜与脱袜同步预览](hosiery-cel-study/toe-cycle.mp4) · [轮廓前后对比](hosiery-cel-study/Contours.html) · [写实与动漫](hosiery-cel-study/Filament-Cel.html#pair/split) · [Filament II 写实版](hosiery-study/README.md)
+
+第四版调整了五趾的朝向和屈伸节奏，袜面会跟着趾节起伏。打开离线演示，选「袜尖」再点「屈伸」。拖动进度条可暂停，切换俯视、斜视和穿脱袜。轮廓对比页可查看左脚足弓调整前后的变化，也保留了第二版和第三版的同机位截图。
