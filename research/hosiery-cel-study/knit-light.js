@@ -75,3 +75,32 @@ vec3 luster(vec3 N,float y,float phase,float cap,float cup){
   return vec3(1.,.9,1.)*silk+bounce;
 }
 `
+
+// Sub-pixel loops average to their base dye. Keep the repeat integral
+// around the stocking and attach it to yarn coordinates, never the camera.
+export const weave=`
+float filament(vec2 uv,float cap,float stretch){
+  vec2 grid=uv*vec2(332.,5.65);
+  vec2 pixel=max(abs(dFdx(grid)),abs(dFdy(grid)));
+  float yarn=1.-smoothstep(.12,.475,pixel.x);
+  float stitch=yarn*(1.-smoothstep(.09,.41,pixel.y));
+  float arc=cos(TAU*grid.x);
+  float rib=.5+.5*arc;
+  float loop=cos(TAU*grid.y+1.45*arc);
+  float sheen=cos(TAU*grid.x+.78*sin(TAU*grid.y));
+  return (.76+.24*cap)*(1.-.38*stretch)*
+    (yarn*.029*(rib-.5)+stitch*(.008*loop+.007*sheen));
+}
+
+// The narrow ink and glint live inside the broader displaced surface.
+// Filter both when the width of a crease drops below a pixel.
+vec3 pleat(vec3 d,vec3 weight,float gloss){
+  vec3 aa=min(fwidth(d),vec3(2.));
+  vec3 visible=weight/(1.+aa*aa*3.);
+  vec3 a=(d+.17)/(.24+aa*.45);
+  vec3 b=(d-.23)/(.21+aa*.45);
+  float dark=dot(visible,exp(-a*a));
+  float edge=dot(visible,exp(-b*b));
+  return vec3(.17,.165,.196)*edge*(.34+.83*gloss)-vec3(.142,.137,.109)*dark;
+}
+`

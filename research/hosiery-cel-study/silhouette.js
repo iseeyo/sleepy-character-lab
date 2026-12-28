@@ -1,6 +1,22 @@
-import {N,H} from '../hosiery-study/form.js'
+import {form,N,H} from '../hosiery-study/form.js'
+import {hemHeight} from '../hosiery-study/leg.js'
 import {smooth} from '../hosiery-study/sculpt.js'
 import {fair,ease,foldNormals,refinedKnit} from './contour.js'
+
+export const hemRise=5
+export function celForm(){
+  const surface=form()
+  // Keep the open boundary inside the lining even at maximum skirt lift.
+  // Only extend the hidden rings above the new hem.
+  for(const v of surface.cage.verts){
+    if(v[1]>hemHeight+hemRise)v[1]+=hemRise*smooth((v[1]-hemHeight-hemRise)/4)
+  }
+  return surface
+}
+
+// Heel-to-tip span of the previous flat, fully styled stocking, in cm.
+export const lengthReduction=25.56*.07
+export const soleShift=run=>lengthReduction*smooth((run-.4)/19.6)
 
 // Compact cubic falloff, with zero first and second derivatives at the rim.
 function dome(t){
@@ -43,7 +59,10 @@ export function reshape(x,y,z,lift,amount,out,k){
   const top=smooth((rise-.85)/2.15)*low
   const back=smooth((-run-.6)/2.1)
   const pad=dome((rise-.92)/2.32)*back
-  const dx=-reach*(ankle*(.043+.133*heel)+.062*calf)
+  // Distribute the reduction through the midfoot. At the tips the
+  // displacement is constant, so the pads and nails travel together.
+  const shorten=soleShift(run)*(1-smooth((rise-5.5)/5.8))
+  const dx=-shorten-reach*(ankle*(.043+.133*heel)+.062*calf)
            +low*(.56*smooth((x-3.7)/10)-tip*(.655-.21*outer+.009*z*z))
            +back*(.083*dome((rise-2.75)/3.7)-.102*dome((rise-5.8)/4))
            +.081*pad-.37*tip*dome((rise+.16)/1.78)
@@ -117,9 +136,9 @@ function drawing(mesh,BufferGeometry){
 
 export function silhouette(foot,BufferGeometry){
   const parts=[foot.front.mesh,foot.sock,foot.silk].map(m=>drawing(m,BufferGeometry))
-  const knit=refinedKnit(parts[1].shape)
+  const knit=refinedKnit(parts[1].shape,foot)
   const point=foot.model.position.clone()
-  function update(amount){
+  function update(amount,folds=1){
     const lift=foot.bones.lift
     for(const part of parts){
       const {mesh,source,shape}=part
@@ -128,7 +147,7 @@ export function silhouette(foot,BufferGeometry){
       mesh.geometry=geometry
       for(const child of mesh.children)if(child.isMesh)child.geometry=geometry
       const input=source.attributes.position
-      if(!amount||part.version===input.version&&part.amount===amount&&part.lift===lift)continue
+      if(!amount||part.version===input.version&&part.amount===amount&&part.lift===lift&&part.folds===folds)continue
       const output=shape.attributes.position
       const count=mesh.isLineSegments?Math.min(input.count,shape.drawRange.count):input.count
       const p=input.array
@@ -148,9 +167,9 @@ export function silhouette(foot,BufferGeometry){
         shape.computeVertexNormals()
         refitKnit(shape,foot.cloth)
         foldNormals(shape)
-        knit.update(amount,foot.front.mesh.geometry)
+        knit.update(amount,foot.front.mesh.geometry,folds)
       }
-      part.version=input.version;part.amount=amount;part.lift=lift
+      part.version=input.version;part.amount=amount;part.lift=lift;part.folds=folds
     }
     if(!amount)return
     // Foot.prepare writes fresh world-space occlusion capsules each frame.

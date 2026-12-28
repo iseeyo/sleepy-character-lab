@@ -2,14 +2,14 @@ import {
   DoubleSide,Float32BufferAttribute,BufferGeometry,Vector2,Vector3,Matrix3,Matrix4,MathUtils,Mesh,BackSide,ShaderMaterial,Raycaster,
   Scene,Group,OrthographicCamera,WebGLRenderTarget,WebGLRenderer
 } from 'three'
-import {form,N,H,at} from '../hosiery-study/form.js'
+import {N,H,at} from '../hosiery-study/form.js'
 import {defaults} from '../hosiery-study/foot.js'
 import {pullAngle} from '../hosiery-study/toes.js'
 import {Stocking} from '../hosiery-study/stocking.js'
 import {ground} from '../hosiery-study/ground.js'
 import {skirt,SkirtMotion} from '../hosiery-study/skirt.js'
 import {ribbons} from './ribbon.js'
-import {silhouette} from './silhouette.js'
+import {celForm,hemRise,silhouette,lengthReduction} from './silhouette.js'
 import {CelFoot,cycle} from './toe-motion.js'
 import {illustration,celFloor} from './cel.js'
 
@@ -31,16 +31,18 @@ const shadow=new WebGLRenderTarget(1536,1536)
 const sun=new OrthographicCamera(-31,31,31,-31,1,181)
 sun.position.set(-39,45,65);sun.lookAt(0,0,0);sun.updateMatrixWorld();sun.layers.set(1)
 const projection=new Matrix4()
-const surface=form()
+const surface=celForm()
 const feet=['right','left'].map(side=>new CelFoot(side,surface,shadow.texture,projection))
-const floor=ground(),skirtMesh=skirt(),drape=new SkirtMotion(skirtMesh,feet)
+const floor=ground(),skirtMesh=skirt()
+skirtMesh.position.y=hemRise
+const drape=new SkirtMotion(skirtMesh,feet)
 floor.plane.material.uniforms.studio.value=true
 model.add(floor.plane,skirtMesh,...feet.map(f=>f.model))
 const cel=illustration({Vector2,Vector3,Mesh,BackSide,ShaderMaterial},feet,skirtMesh)
 const shadeFloor=celFloor({ShaderMaterial},floor.plane)
 const shapes=new Map(feet.map(f=>[f,silhouette(f,BufferGeometry)]))
 const attach=ribbons({Mesh,BufferGeometry,Float32BufferAttribute,Vector3,ShaderMaterial,DoubleSide},feet)
-let trim,shapeAmount=1
+let trim,shapeAmount=1,foldAmount=1
 function accessory(name){
   trim=name
   cel.embroidery.value=name==='sakura'
@@ -81,12 +83,13 @@ function resize(){
   dirty=true
 }
 function render(){
+  if(shot==='toes')model.position.x=-shots.toes.focus[0]+lengthReduction*shapeAmount
   stage.rotation.set(pitch,yaw,0,'ZXY')
   const active=visible()
   for(const f of active){
     footprint ||= f.changed
     f.prepare()
-    shapes.get(f).update(shapeAmount)
+    shapes.get(f).update(shapeAmount,foldAmount)
   }
   if(footprint){
     floor.update(renderer,scene)
@@ -219,6 +222,7 @@ function track(){
 function toeControls(){
   $('#toeStrip').hidden=shot!=='toes'||tool!=='orbit'
   $('#toeSettings').hidden=shot!=='toes'&&motion!=='wave'
+  $('#folds').disabled=!shapeAmount||feet[1].bare
   $('#toeCover').textContent=feet[1].bare?'穿袜':'脱袜'
   $('#toeAngle').textContent=topView?'斜视':'俯视'
   $('#toePlay').textContent=motion!=='wave'?'屈伸':feet[1].motion.paused?'继续':'暂停'
@@ -262,7 +266,8 @@ function range(input,initial=false){
   const {id,valueAsNumber:v}=input
   input.style.setProperty('--p',(v-input.min)/(input.max-input.min)*100+'%')
   $('output[for="'+id+'"]').textContent=v+({ink:' px',denier:' D'}[id]??'%')
-  if(id==='shape'){shapeAmount=v/100;footprint=true}
+  if(id==='shape'){shapeAmount=v/100;footprint=true;toeControls()}
+  else if(id==='folds'){foldAmount=v/100;footprint=true}
   else if(id==='strength'||id==='speed'){
     for(const f of feet)f.motion[id]=v/100
     if(!initial&&motion==='wave'&&feet[1].motion.paused)scrub(feet[1].motion.time/cycle)

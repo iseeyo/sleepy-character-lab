@@ -2,6 +2,7 @@ import {N,H} from '../hosiery-study/form.js'
 import {smooth} from '../hosiery-study/sculpt.js'
 import {finishNormals} from './knit-light.js'
 import {wrapToes} from './toe-cap.js'
+import {knitMotion} from './knit-motion.js'
 
 const stride=N+1,base=stride*H
 const last=82
@@ -74,7 +75,7 @@ function roundBall(p,amount){
       const l=p[k-step]-p[k],r=p[k]-p[k+step]
       buffer[j]=l>.01&&r>.01?l/(l+r):-1
     }
-    for(let pass=0;pass<14;pass++){
+    for(let pass=0;pass<16;pass++){
       let previous=relaxed[3]
       for(let j=4;j<29;j++){
         const height=relaxed[j],t=buffer[j]
@@ -85,7 +86,7 @@ function roundBall(p,amount){
     for(let j=4;j<29;j++){
       const k=j*step+3*i+1
       const w=side*smooth((j-3)/6)*smooth((29-j)/9)
-      p[k]+=amount*w*Math.max(-.036,Math.min(.22,relaxed[j]-p[k]))
+      p[k]+=amount*w*Math.max(-.036,Math.min(.245,relaxed[j]-p[k]))
     }
   }
 }
@@ -191,19 +192,23 @@ function curvedEdges(g,amount){
   }
 }
 
-export function refinedKnit(source){
+export function refinedKnit(source,foot){
   const g=new source.constructor()
+  const drape=knitMotion(foot)
   g.userData.facesPerTriangle=4
   const Attribute=source.index.constructor
   g.setIndex(new Attribute(new Uint16Array(4*source.index.count),1))
   g.setAttribute('relief',new Attribute(new Float32Array(total),1))
+  g.setAttribute('knit',new Attribute(new Float32Array(total*4),4))
+  g.setAttribute('crease',new Attribute(new Float32Array(total*3),3))
+  g.setAttribute('gather',new Attribute(new Float32Array(total*3),3))
   for(const name of ['position','normal','uv','wale','deformation','brush']){
     const n=name==='uv'?2:3
     g.setAttribute(name,new Attribute(new Float32Array(n*total),n))
   }
   interpolate(source.attributes.uv,g.attributes.uv)
   let version=-1
-  function update(amount,skin){
+  function update(amount,skin,folds){
     if(version!==source.index.version){
       splitFaces(source,g)
       version=source.index.version
@@ -214,6 +219,7 @@ export function refinedKnit(source){
     }
     curvedEdges(g,amount)
     wrapToes(g,skin,amount)
+    drape(g,amount,folds)
     g.boundingSphere=null
   }
   return {geometry:g,update}

@@ -1,4 +1,4 @@
-import {finishNormals,luster} from './knit-light.js'
+import {finishNormals,luster,weave} from './knit-light.js'
 import {embroideryShader} from './embroidery.js'
 import {knotUV} from './ribbon.js'
 import {hemHeight,cuffHeight,cuffRow,bandRows} from '../hosiery-study/leg.js'
@@ -109,7 +109,7 @@ void main(){
   float hinge=bell(toe.y*6.9)*blush*smoothstep(.48,.86,N.z);
   c+=vec3(.012,-.041,-.032)*hinge;
   c+=vec3(.021,.050,.041)*hinge*stripe(toe.y+.034,.018);
-  gl_FragColor=vec4(clamp(c,vec3(.0),vec3(1.)),1.);
+  gl_FragColor=vec4(clamp(c*vec3(.94,.90,.92),vec3(.0),vec3(1.)),1.);
 }
 `
 
@@ -117,12 +117,14 @@ const silk=paint+`
 varying vec2 st,sweep;
 varying vec3 strain,threadDir,local;
 varying float contactRoll;
+varying vec3 drape,distanceToFold,foldLoad;
 uniform vec3 dye;
 uniform float denier,gloss;
 uniform bool embroidery,planted,pin;
 const float TAU=6.283185307;
 ${embroideryShader}
 ${luster}
+${weave}
 void main(){
   vec3 N=normalize(n);
   float f=abs(N.z);
@@ -137,6 +139,9 @@ void main(){
   float heel=length(vec2((y-49.)/11.7,cos(phase)*1.39));
   float heelCup=(1.-stepAA(1.,heel))*(1.-stepAA(0.,sin(phase)));
   float pull=max(0.,strain.x);
+  float taut=smoothstep(.008,.28,drape.x+.56*pull);
+  float packedYarn=smoothstep(.01,.24,-drape.x);
+  float ridge=drape.y,slope=drape.z;
   float lip=smoothstep(.49,.94,strain.y);
   float pale=smoothstep(.5,.9,dye.r);
   float ankle=bell((y-46.)/9.);
@@ -151,7 +156,7 @@ void main(){
   // Warm bounce on the sides of the heel and the forefoot meets a cool rim.
   float bounce=bell((local.y-1.28)/1.05)*smoothstep(.06,.63,f);
   c+=vec3(.16,.056,.079)*bounce;
-  c+=gloss*luster(N,y,phase,cap,heelCup)*(1.-.78*cap);
+  c+=gloss*luster(N,y,phase,cap,heelCup)*(1.-.67*cap)*(1.-.43*ridge);
   // Fine parallel hatching fades away once the strokes are subpixel.
   float hatch=phase*17.+y*1.37;
   float hatchFade=1.-smoothstep(.135,.39,fwidth(hatch));
@@ -165,6 +170,7 @@ void main(){
   float edgeFold=bell((u-.16)*2.7)*stripe(crease+.29,.14)+bell((u+.27)*3.3)*stripe(crease-1.47,.18);
   c+=compression*(.102*edgeFold-.13*shadowFold);
   c+=vec3(.18,.146,.199)*gloss*(.54*hemLight+seamTick)*smoothstep(.28,.83,lit);
+  c+=gloss*vec3(.104,.095,.12)*bell((toe-8.43)/.27)*smoothstep(.45,.78,f);
   float tip=bell((y-6.)/2.8)*max(0.,lit);
   c+=vec3(.091,.071,.11)*tip;
   c+=vec3(.49,.32,.31)*band(.955,dot(N,normalize(vec3(-.94,.12,.23))))*gloss*.76;
@@ -179,9 +185,31 @@ void main(){
   c-=hollow*vec3(.104,.093,.072);
   float crown=pad*dot(N,normalize(vec3(-.17,.39,.93)));
   c+=vec3(.139,.128,.114)*gloss*smoothstep(.36,.72,crown)*bell((y-4.1)/2.23);
+  // A second, pearly glint on the yarn as it turns over the toe pads.
+  // It narrows under stretch. The deeper knit is cooler in the shadow
+  // of the doubled yarn, warmer over the taut face of the joint.
+  float dorsal=smoothstep(.0,.65,sin(phase));
+  float fore=dorsal*(1.-smoothstep(10.,26.,y))*smoothstep(.1,.7,f);
+  float flash=dot(N,normalize(vec3(-.33,.24,.934)));
+  float silkBand=bell((flash-.932)*mix(12.,20.,taut));
+  float scatter=(.6+.4*lit)*fore;
+  float shine=cap*(.33+.67*pad)*silkBand;
+  c+=pale*vec3(.073,.069,.06)*scatter;
+  c+=vec3(.155,.153,.168)*gloss*fore*shine*(.59+.52*taut);
+  float roll=y-3.78+.66*cos(phase)-.74*taut+1.15*(1.-flash);
+  float fleck=pad*bell(roll*2.14)*smoothstep(.71,.94,flash);
+  c+=vec3(.099,.092,.126)*fore*gloss*(.52*fleck+smoothstep(.39,.85,fleck));
+  c+=vec3(.046,.007,-.009)*taut-vec3(.07,.059,.027)*packedYarn;
+  float bright=smoothstep(.04,.83,-slope);
+  float shade=smoothstep(.025,.94,slope);
+  c+=vec3(.041,.038,.048)*bright-vec3(.063,.058,.038)*shade;
+  c+=pleat(distanceToFold,foldLoad,gloss);
+  float knitLight=filament(st,cap,taut);
+  c+=knitLight*(.67+.54*pale+.39*gloss);
   float density=.28+1.26*pow(denier/30.,.81);
-  float mass=density*(1.+.48*shadow+.96*edge+.67*cap+.38*heelCup)+.83*seam+1.27*lip;
-  float alpha=1.-exp(-mass/(1.+pull));
+  float mass=density*(1.+.48*shadow+.96*edge+.55*cap+.38*heelCup)+.83*seam+1.27*lip;
+  mass*=1.+.25*packedYarn+.29*ridge-.065*fore+knitLight;
+  float alpha=1.-exp(-mass/(1.+pull+.48*taut));
   c=mix(c,vec3(.109,.096,.18),.48*(1.-smoothstep(.03,.23,f))*(1.-.55*pale));
   if(planted)c*=.78+.22*smoothstep(.0,.65,local.y);
 
@@ -217,18 +245,28 @@ void main(){
     c=mix(c,motif.rgb,motif.a*.98);
     alpha=mix(alpha,1.,motif.a);
   }
+  // Roll off the bright yarn before blending, so layered glints keep
+  // their shape instead of clipping to the same white.
+  vec3 highlights=max(vec3(0.),c-.76);
+  c=vec3(.965,.953,.986)*(c-highlights+highlights/(1.+1.82*highlights));
   gl_FragColor=vec4(c,alpha);
 }`
 
 const knitVertex=`
 attribute vec3 brush;
 attribute float relief;
+attribute vec4 knit;
+attribute vec3 crease,gather;
+varying vec3 drape,distanceToFold,foldLoad;
 varying float contactRoll;
 attribute vec3 deformation,wale;
 varying vec3 strain,threadDir,local,n;
 varying vec2 st,sweep;
 void main(){
-  strain=deformation;local=position;st=uv;
+  strain=deformation;local=position;st=uv+vec2(0.,knit.y);
+  drape=knit.xzw;
+  distanceToFold=crease;
+  foldLoad=gather;
   contactRoll=relief;
   n=normalMatrix*brush;
   threadDir=normalMatrix*wale;
@@ -247,27 +285,32 @@ void main(){
   float k=dot(N,light);
   float seam=stripe(st.y-1.41,.125)+stripe(st.y-2.,.046);
   vec3 cloth=mix(vec3(.185,.154,.289),vec3(.32,.302,.494),band(.41,k));
-  cloth+=.064*k+.074*band(.7,k);
-  cloth=mix(cloth,vec3(.975,.745,.717),.86*seam);
+  cloth+=.054*k+.051*band(.7,k);
+  cloth=mix(cloth,vec3(.92,.702,.69),.86*seam);
   cloth=mix(ink,cloth,smoothstep(.38,.95,st.x));
   gl_FragColor=vec4(gl_FrontFacing?cloth:ink,1.);
 }`
 
 export function illustration(T,feet,skirt){
   const layers=[],width={value:new T.Vector2()},embroidery={value:true}
-  function layer(mesh,fragmentShader,tint,order,extra={}){
+  function layer(mesh,fragmentShader,tint,order,extra={},foot=null){
     const reference=mesh.material
     const cel=new T.ShaderMaterial({
       vertexShader:fragmentShader===silk?knitVertex:reference.vertexShader,fragmentShader,
       uniforms:{...reference.uniforms,...extra},side:reference.side,
       transparent:reference.transparent
     })
-    if(fragmentShader===silk)cel.defaultAttributeValues.relief=[0]
-    layers.push({mesh,reference,cel,stroke:outline(T,mesh,width,tint,order)})
+    if(fragmentShader===silk){
+      cel.defaultAttributeValues.relief=[0]
+      cel.defaultAttributeValues.knit=[0,0,0,0]
+      cel.defaultAttributeValues.crease=[0,0,0]
+      cel.defaultAttributeValues.gather=[0,0,0]
+    }
+    layers.push({mesh,reference,cel,stroke:outline(T,mesh,width,tint,order),foot})
   }
   for(const foot of feet){
     const {front,sock}=foot
-    layer(front.mesh,skin,[.48,.222,.29],-1)
+    layer(front.mesh,skin,[.48,.222,.29],-1,{},foot)
     layer(sock,silk,[.124,.09,.197],1,{embroidery,pin:{value:false},planted:front.mesh.material.uniforms.standing})
   }
   layer(skirt,pleats,[.12,.091,.195],1)
@@ -276,8 +319,12 @@ export function illustration(T,feet,skirt){
     embroidery,
     set(enabled){
       if(enabled)for(const foot of feet)if(foot.sock.visible&&foot.model.visible)finishNormals(foot.sock.geometry)
-      for(const {mesh,reference,cel,stroke} of layers){
+      for(const {mesh,reference,cel,stroke,foot} of layers){
         mesh.material=enabled?cel:reference
+        if(foot){
+          const under=foot.sock.visible&&!foot.cloth.open
+          stroke.material.uniforms.tint.value.set(under?.695:.48,under?.43:.222,under?.53:.29)
+        }
         if(cel.uniforms.pin){
           const chalk=cel.uniforms.dye.value.r>.9
           stroke.material.uniforms.tint.value.set(...(chalk?[.306,.208,.382]:[.124,.09,.197]))

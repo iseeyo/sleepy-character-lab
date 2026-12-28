@@ -1,22 +1,52 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
-import {form,at,N,H} from '../hosiery-study/form.js'
+import {at,N,H} from '../hosiery-study/form.js'
 import {CelFoot as Foot,CelMotion,cycle} from './toe-motion.js'
-import {skirt} from '../hosiery-study/skirt.js'
+import {skirt,SkirtMotion} from '../hosiery-study/skirt.js'
+import {hemHeight} from '../hosiery-study/leg.js'
 import {illustration} from './cel.js'
-import {reshape,silhouette} from './silhouette.js'
+import {celForm,hemRise,reshape,silhouette,soleShift} from './silhouette.js'
 import {ribbons,knot} from './ribbon.js'
 
 const T=createRequire(new URL('../hosiery-study/package.json',import.meta.url))('three')
-const surface=form()
+const surface=celForm()
 function setup(){
   const feet=['right','left'].map(s=>new Foot(s,surface,null,new T.Matrix4()))
   const pleats=skirt()
+  pleats.position.y=hemRise
   const cel=illustration(T,feet,pleats)
   cel.resize(900,640,1.6)
   return {feet,pleats,cel}
 }
+
+test('raised hem, thigh collisions and cast shadows stay together through a pull and reset',()=>{
+  const {feet,pleats,cel}=setup()
+  for(const f of feet){f.standing=true;f.pose()}
+  const drape=new SkirtMotion(pleats,feet)
+  const height=hemHeight+pleats.position.y
+  assert.equal(height,81.8)
+  for(const thigh of drape.thighs){
+    assert.ok(thigh.samples.length>0)
+    assert.ok(thigh.samples.every(i=>Math.abs(surface.cage.verts[i][1]-height-1.5)<1.6))
+  }
+  const shadow=feet[0].front.mesh.material.uniforms.hemLift
+  cel.set(true)
+  for(let i=0;i<70;i++)drape.update(.03)
+  drape.pick(new T.Vector3().fromArray(drape.p,3*5))
+  drape.pull(new T.Vector3(5,30,0))
+  for(let i=0;i<30;i++)drape.update(.02)
+  assert.ok(shadow.value.x>hemRise+2)
+  const leg=feet[0].front.mesh.geometry
+  leg.computeBoundingBox()
+  assert.ok(leg.boundingBox.max.y>hemHeight+shadow.value.x+1)
+  drape.release()
+  for(let i=0;i<70;i++)drape.update(.03)
+  assert.ok(Math.abs(shadow.value.x-hemRise)<1)
+  cel.set(false)
+  drape.restore()
+  assert.deepEqual(shadow.value.toArray(),[hemRise,hemRise,hemRise])
+})
 
 test('switching materials preserves reference uniforms, pose, tears and the mirrored foot',()=>{
   const {feet:[a,b],cel,pleats}=setup()
@@ -267,6 +297,28 @@ test('the closed knit covers the ankle and foot through the shape and lift range
   t.diagnostic('Checked skin samples '+samples)
 })
 
+test('both planted feet are seven percent shorter without narrowing the forefoot',t=>{
+  const {feet}=setup()
+  for(const f of feet){
+    f.standing=true;f.pose();f.prepare()
+    const shape=silhouette(f,T.BufferGeometry)
+    shape.update(1)
+    const p=f.sock.geometry.attributes.position
+    let heel=Infinity,tip=-Infinity,outer=Infinity,inner=-Infinity
+    for(let i=0;i<p.count;i++)if(p.getY(i)<=7){
+      heel=Math.min(heel,p.getX(i));tip=Math.max(tip,p.getX(i))
+      if(p.getX(i)>12){
+        outer=Math.min(outer,p.getZ(i));inner=Math.max(inner,p.getZ(i))
+      }
+    }
+    const length=tip-heel,width=inner-outer
+    t.diagnostic(JSON.stringify({side:f.side,length,width}))
+    assert.ok(Math.abs(length-25.562*.93)<.01)
+    assert.ok(Math.abs(width-7.425)<.01)
+    assert.ok(Math.abs(heel+3.42)<.02)
+  }
+})
+
 test('the inner arch stays shallow and retains its width as the heel rolls up',t=>{
   const {feet:[,f]}=setup()
   const shape=silhouette(f,T.BufferGeometry)
@@ -279,7 +331,8 @@ test('the inner arch stays shallow and retains its width as the heel rolls up',t
     const sock=new T.Mesh(f.sock.geometry,f.sock.material)
     const c=Math.cos(.29*lift),s=Math.sin(.29*lift)
     function measure(x,y,z,direction){
-      ray.set(new T.Vector3(15.15+(x-15.15)*c+y*s,y*c-(x-15.15)*s,z),direction)
+      // Follow the same anatomical stations through the length adjustment.
+      ray.set(new T.Vector3(15.15+(x-15.15)*c+y*s-soleShift(x),y*c-(x-15.15)*s,z),direction)
       return ray.intersectObject(sock,false)[0].distance
     }
     const sole=x=>measure(x,-3,1.4,new T.Vector3(s,c,0))-3
@@ -368,7 +421,7 @@ test('tips fold after the knuckles, extend in sequence, pause and loop without a
   assert.ok(m.values.every(v=>v===0))
 })
 
-test('the reinforced toe keeps a continuous surface through the full cycle',()=>{
+test('the reinforced toe and gathered rows stay continuous at maximum fold strength',()=>{
   const {feet:[,f]}=setup()
   f.standing=true
   const shape=silhouette(f,T.BufferGeometry)
@@ -376,8 +429,8 @@ test('the reinforced toe keeps a continuous surface through the full cycle',()=>
   const a=new T.Vector3(),b=a.clone(),c=a.clone(),n=a.clone()
   let low=Infinity,high=-Infinity
   for(let frame=0;frame<=54;frame++){
-    f.motion.seek(frame/54,false);f.pose();f.prepare();shape.update(1)
-    const g=f.sock.geometry,{position:p,normal,relief}=g.attributes
+    f.motion.seek(frame/54,false);f.pose();f.prepare();shape.update(1,1.4)
+    const g=f.sock.geometry,{position:p,normal,relief,knit}=g.attributes
     const stitch=3*(N+1)+35
     low=Math.min(low,p.getY(stitch));high=Math.max(high,p.getY(stitch))
     let crest=0,hollow=0
@@ -385,7 +438,11 @@ test('the reinforced toe keeps a continuous surface through the full cycle',()=>
       crest=Math.max(crest,relief.getX(j));hollow=Math.min(hollow,relief.getX(j))
     }
     assert.ok(crest>.12&&hollow<-.075)
-    for(let j=0;j<10*N*24;j+=3){
+    for(let j=0;j<18*(N+1);j++){
+      const gap=1+knit.getY(j+N+1)-knit.getY(j)
+      assert.ok(gap>.6&&gap<1.4,'sliding stitch order')
+    }
+    for(let j=0;j<18*N*24;j+=3){
       const i0=g.index.getX(j),i1=g.index.getX(j+1),i2=g.index.getX(j+2)
       a.fromBufferAttribute(p,i0);b.fromBufferAttribute(p,i1);c.fromBufferAttribute(p,i2)
       b.sub(a).cross(c.sub(a))
@@ -395,6 +452,50 @@ test('the reinforced toe keeps a continuous surface through the full cycle',()=>
     }
   }
   assert.ok(high-low>.45)
+})
+
+test('the sliding knit follows local strain, changes sides and relaxes on a seek',t=>{
+  const {feet:[,f]}=setup()
+  const shape=silhouette(f,T.BufferGeometry)
+  f.standing=true
+  function frame(time,folds=1,lift=.76){
+    f.motion.lift=lift
+    f.motion.seek(time/cycle,false)
+    f.pose();f.prepare();shape.update(1,folds)
+    const {position,uv,knit,crease,gather}=f.sock.geometry.attributes
+    for(const a of [knit,crease,gather])assert.ok(a.array.every(Number.isFinite))
+    let extension=0,compression=0,mass=0,moment=0,slip=0
+    for(let i=0;i<knit.count;i++){
+      const h=knit.getZ(i)
+      extension=Math.max(extension,knit.getX(i))
+      compression=Math.min(compression,knit.getX(i))
+      slip=Math.max(slip,Math.abs(knit.getY(i)))
+      moment+=h*(uv.getX(i)-.75)*N
+      mass+=h
+      if(uv.getX(i)<=.5||uv.getY(i)>=18)assert.equal(h,0)
+    }
+    return {extension,compression,slip,mass,center:moment/(mass||1),p:position.array.slice()}
+  }
+  // First frame is already bent. The comparison mesh must still be neutral.
+  const curl=frame(1.13),extend=frame(2.62),flat=frame(1.13,0)
+  assert.ok(curl.extension>.18&&curl.compression<-.13&&extend.compression<-.13)
+  assert.ok(curl.mass>25&&extend.mass>25&&curl.center>extend.center+1)
+  assert.ok(frame(.6).center>1&&frame(2.3).center<-1)
+  assert.equal(flat.mass,0)
+  assert.ok(flat.slip>.15&&flat.slip===curl.slip)
+  let height=0
+  for(let i=0;i<curl.p.length;i+=3){
+    const delta=Math.hypot(curl.p[i]-flat.p[i],curl.p[i+1]-flat.p[i+1],curl.p[i+2]-flat.p[i+2])
+    height=Math.max(height,delta)
+  }
+  assert.ok(height>.03&&height<.1)
+  t.diagnostic('Maximum fold displacement at 1.13 s, mm '+(10*height).toFixed(3))
+  for(const lift of [0,.4,.76,1]){
+    const rest=frame(0,1,lift)
+    assert.equal(rest.mass,0)
+    assert.ok(rest.slip<1e-5)
+  }
+  assert.deepEqual(frame(1.13).p,curl.p)
 })
 
 test('damaged toe stitches stay attached to the unfiltered fray positions',()=>{
@@ -413,6 +514,10 @@ test('damaged toe stitches stay attached to the unfiltered fray positions',()=>{
     const source=f.geo.attributes.position
     reshape(source.getX(k),source.getY(k),source.getZ(k),f.bones.lift,1,answer,0)
     assert.deepEqual(p.array.subarray(k*3,k*3+3),answer)
+    const {knit,gather}=f.sock.geometry.attributes
+    assert.equal(Math.abs(knit.getY(k)),0)
+    assert.equal(knit.getZ(k),0)
+    assert.equal(gather.getX(k)+gather.getY(k)+gather.getZ(k),0)
     checked++
   }
   assert.ok(checked>0)

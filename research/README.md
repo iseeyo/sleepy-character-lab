@@ -26,6 +26,6 @@ V4-A.6 从 16 个固定视角生成 192 帧，先处理前后脚的遮挡、侧�
 
 ## 丝袜材质调研
 
-[Filament Cel 第四版 · 月白樱花](hosiery-cel-study/README.md) · [离线演示](hosiery-cel-study/Filament-Cel.html) · [穿袜与脱袜同步预览](hosiery-cel-study/toe-cycle.mp4) · [轮廓前后对比](hosiery-cel-study/Contours.html) · [写实与动漫](hosiery-cel-study/Filament-Cel.html#pair/split) · [Filament II 写实版](hosiery-study/README.md)
+[Filament Cel 第五版 · 月白樱花](hosiery-cel-study/README.md) · [离线演示](hosiery-cel-study/Filament-Cel.html) · [新旧袜面对比](hosiery-cel-study/knit-cycle.mp4) · [穿袜与脱袜同步预览](hosiery-cel-study/toe-cycle.mp4) · [轮廓前后对比](hosiery-cel-study/Contours.html) · [写实与动漫](hosiery-cel-study/Filament-Cel.html#pair/split) · [Filament II 写实版](hosiery-study/README.md)
 
-第四版调整了五趾的朝向和屈伸节奏，袜面会跟着趾节起伏。打开离线演示，选「袜尖」再点「屈伸」。拖动进度条可暂停，切换俯视、斜视和穿脱袜。轮廓对比页可查看左脚足弓调整前后的变化，也保留了第二版和第三版的同机位截图。
+第五版的织纹和加固带随脚趾屈伸移动。趾背拉紧时透光增加，趾根的织物受压时形成细褶。打开离线演示，选「袜尖」再点「屈伸」。拖动进度条暂停，用「袜面褶皱」调节褶皱强度，也可以切换俯视、斜视和穿脱袜。

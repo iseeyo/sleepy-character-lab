@@ -97,12 +97,13 @@ function inside(x,y,z,t){
 // Cache a cross section of the actual posed mesh. Use the foot's local
 // transform only, so orbiting and zooming cannot disturb the cloth.
 class Thigh{
-  constructor(foot){
+  constructor(foot,hemOffset){
     this.foot=foot
+    this.hemOffset=hemOffset
     this.side=foot.side==='right'?1:-1
     this.samples=[]
     foot.surface.cage.verts.forEach(([,y],i)=>{
-      if(Math.abs(y-hemHeight-1.5)<1.6)this.samples.push(i)
+      if(Math.abs(y-hemHeight-hemOffset-1.5)<1.6)this.samples.push(i)
     })
   }
   update(){
@@ -128,7 +129,7 @@ class Thigh{
     return moved
   }
   shade(p){
-    const lift=i=>p[3*((i+columns)%columns)+1]-hemHeight
+    const lift=i=>p[3*((i+columns)%columns)+1]-hemHeight+this.hemOffset
     const index=this.side*(this.solo?2:5)
     this.foot.front.mesh.material.uniforms.hemLift.value.set(
       lift(index),lift(columns/2-index),lift(this.side*Math.round(columns/4)))
@@ -141,7 +142,10 @@ export class SkirtMotion extends Drape{
   constructor(mesh,feet){
     super()
     this.mesh=mesh
-    this.thighs=feet.map(f=>new Thigh(f))
+    // The solver and pointer hits are skirt-local. Thighs and cast
+    // shadows instead use the hem's height on the standing mannequin.
+    this.thighs=feet.map(f=>new Thigh(f,mesh.position.y))
+    for(const leg of this.thighs)leg.shade(this.p)
     this.legs=[]
     this.bindings=[]
     for(let i=0;i<ring;i++){

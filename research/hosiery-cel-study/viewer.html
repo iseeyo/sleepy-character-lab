@@ -17,8 +17,8 @@ button[aria-pressed=true]{background:var(--ink);color:white}
 button:disabled,label:has(:disabled){opacity:.45;cursor:default}input:disabled{cursor:default}
 svg{height:19px;width:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
 [hidden]{display:none!important}
-main{position:relative;isolation:isolate;flex:1;overflow:hidden;background:linear-gradient(138deg,#dfd9eb,#f8e6e8 61%,#f3dadd)}
-main::before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(150deg,transparent 0 22%,#fffcf5bb 22.2% 23.9%,transparent 24.1% 26%,#fff9f0db 26.3% 57%,transparent 57.2% 59.2%,#fff7ebbf 59.4% 73.7%,transparent 74%);mask:linear-gradient(50deg,#0003,#000 45%)}
+main{position:relative;isolation:isolate;flex:1;overflow:hidden;background:linear-gradient(138deg,#c5bfd9,#e2cfdb 61%,#e1c5ce)}
+main::before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(150deg,transparent 0 22%,#fff4e765 22.2% 23.9%,transparent 24.1% 26%,#fff3de80 26.3% 57%,transparent 57.2% 59.2%,#ffefdc6b 59.4% 73.7%,transparent 74%);mask:linear-gradient(50deg,#0003,#000 45%)}
 #petals{position:absolute;inset:0;width:100%;height:100%;z-index:-1;stroke:none}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 header{position:absolute;left:26px;top:24px;pointer-events:none;background:var(--float);box-shadow:0 3px 14px #40234209;border-radius:16px;padding:14px 18px}
@@ -218,7 +218,7 @@ label:has(input[type=checkbox]){cursor:pointer}
       </div>
       <label><span class="row">脚型风格化<output for="shape"></output></span><input id="shape" type="range" min="0" max="100" value="100"></label>
       <label><span class="row">厚度<output for="denier"></output></span><input id="denier" type="range" min="5" max="120" value="20"></label>
-      <label><span class="row">丝光强度<output for="gloss"></output></span><input id="gloss" type="range" min="0" max="100" value="50"></label>
+      <label><span class="row">丝光强度<output for="gloss"></output></span><input id="gloss" type="range" min="0" max="100" value="40"></label>
       <label><span class="row">动漫描边<output for="ink"></output></span><input id="ink" type="range" min="0" max="3" step=".1" value="1.8"></label>
       <div id="trim" class="group" role="group" aria-label="动漫脚踝饰品">
         <button data-trim="plain">素面</button><button data-trim="sakura">樱花</button><button data-trim="bow">缎带</button>
@@ -231,6 +231,7 @@ label:has(input[type=checkbox]){cursor:pointer}
       <div id="toeSettings" hidden>
         <label><span class="row">屈伸幅度<output for="strength"></output></span><input id="strength" type="range" min="0" max="100" value="90"></label>
         <label><span class="row">屈伸速度<output for="speed"></output></span><input id="speed" type="range" min="20" max="150" step="5" value="100"></label>
+        <label><span class="row">袜面褶皱<output for="folds"></output></span><input id="folds" type="range" min="0" max="140" value="100"></label>
       </div>
       <label><span class="row">抬跟幅度<output for="lift"></output></span><input id="lift" type="range" min="0" max="100" value="76"></label>
     </section>
