@@ -35,7 +35,7 @@ header{position:absolute;top:max(27px,4vh,env(safe-area-inset-top));left:var(--g
 .tabs{display:flex;background:#12101962;border-radius:20px;padding:3px}
 .tabs button{height:30px;font-size:13px;flex:1}
 #fabric:not([hidden]),#posture:not([hidden]){display:flex;flex-direction:column;gap:20px}
-#posture:not([hidden]){gap:10px}
+#posture:not([hidden]){gap:7px}
 #posture input{margin-top:4px}
 #panel{gap:16px}
 #panel button{font-weight:500}
@@ -122,10 +122,10 @@ nav #reset{width:44px;padding:0}
 .digits svg{width:16px}
 #rip:not(:disabled){background:var(--accent);color:#211b2b}
 #rip:disabled{color:var(--dim);cursor:default}
-#bare[aria-pressed=true],#wave[aria-pressed=true],#sway[aria-pressed=true]{background:#ddcef722;color:var(--accent)}
-body:not(.studio) #sway{display:none}
-@media(max-width:1280px){.studio .digits button{padding-inline:9px}}
-@media(max-width:390px),(min-width:1121px) and (max-width:1199px){.studio .digits button{padding-inline:6px}.studio .digits svg{display:none}}
+.digits button[aria-pressed=true]{background:#ddcef722;color:var(--accent)}
+body:not(.studio) #sway,body:not(.suspended) #pointing{display:none}
+@media(max-width:1280px){:is(.studio,.suspended) .digits button{padding-inline:9px}}
+@media(max-width:390px),(min-width:1121px) and (max-width:1199px){:is(.studio,.suspended) .digits button{padding-inline:6px}:is(.studio,.suspended) .digits svg{display:none}}
 @media(max-width:1120px){.digits{left:50%;transform:translateX(-50%);top:78px;bottom:auto}}
 @media(max-width:740px){.digits{top:163px;font-size:12px}.digits button{height:30px}}
 @media(max-width:350px){.digits button{padding:0 8px}}
@@ -214,6 +214,7 @@ body:not(.studio) #sway{display:none}
 </aside>
 <div class="digits glass">
 <button id="sway" aria-pressed="false">交替抬跟</button>
+<button id="pointing" aria-pressed="false">连续绷脚</button>
 <button id="rip">撕开袜尖</button>
 <button id="bare" aria-pressed="false">隐藏丝袜</button>
 <button id="wave" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><span>活动脚趾</span></button>

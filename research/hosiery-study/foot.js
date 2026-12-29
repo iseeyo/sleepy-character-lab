@@ -1,7 +1,7 @@
 import {filaments} from './filaments.js'
 import * as T from 'three'
 import {N,H} from './form.js'
-import {forefoot,rig,followToes,ToeMotion,posePoint,digits,supportHeight,liftHeel} from './toes.js'
+import {forefoot,rig,followToes,ToeMotion,posePoint,digits,supportHeight,liftHeel,pointSegment} from './toes.js'
 import {padCenters} from './sculpt.js'
 import {Stocking} from './stocking.js'
 import {mannequin,textile} from './textile.js'
@@ -85,7 +85,7 @@ export class Foot{
   pose(repeat=false){
     const {motion,standing}=this
     this.place()
-    this.bones=rig(motion.values,motion.spread,standing,motion.lift+(1-motion.lift)*this.pulse)
+    this.bones=rig(motion.values,motion.spread,standing,motion.lift+(1-motion.lift)*this.pulse,motion.point)
     this.front.mesh.material.uniforms.standing.value=standing
     this.front.pose(this.bones,!this.bare,repeat)
     this.changed=true
@@ -116,7 +116,7 @@ export class Foot{
       this.awake-=min(.042,elapsed)
       this.changed=true
     }
-    const flex=motion.step(elapsed,cloth.open||this.bare)
+    const flex=motion.step(elapsed,cloth.open||this.bare,this.standing)
     if(flex||pulse!==this.pulse){
       this.pulse=pulse
       this.pose(!flex&&this.standing)
@@ -193,6 +193,7 @@ function updateContact({model,front,motion,bones}){
       const distal=dst===end
       const [x,y,z]=distal?padCenters[i]:[root+(tip-root)*.112,h+.14,axis]
       posePoint(x,y,z,bones,i,reference,0)
+      pointSegment(reference,0,bones.point)
       if(bones.standing)reference[1]=supportHeight(...reference)
       liftHeel(reference,0,bones.lift)
       jointPoint.fromArray(reference).applyMatrix4(model.matrixWorld).toArray(dst.value,4*i)

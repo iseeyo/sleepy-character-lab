@@ -79,6 +79,31 @@ test('dye, seam damage, automatic flexion and reset stay on the chosen side',()=
   assert.equal(left.uniforms.denier.value,75)
 })
 
+test('a point cycle stays on the selected side and pauses when standing',()=>{
+  const [right,left]=pair()
+  const other=right.front.mesh.geometry.attributes.position.array.slice()
+  const motion=left.motion
+  const rest=motion.point
+  motion.cyclePoint(true)
+  left.advance(1/60)
+  assert.ok(motion.point>rest)
+  const angle=motion.point
+  left.standing=true
+  left.pose()
+  left.advance(1/60)
+  assert.equal(motion.point,angle)
+  assert.equal(left.bones.point,null)
+  left.standing=false
+  left.pose()
+  left.advance(1/60)
+  assert.ok(motion.point>angle)
+  right.advance(1/60)
+  assert.deepEqual(right.front.mesh.geometry.attributes.position.array,other)
+  left.reset()
+  assert.equal(left.motion.point,rest)
+  assert.equal(left.motion.pointing,false)
+})
+
 test('the lifted heel clears the floor and the pads stay planted in solo and paired views',()=>{
   const [right,left]=pair()
   for(const f of [right,left]){

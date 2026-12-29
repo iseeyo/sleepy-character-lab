@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Box3,Ray,Vector3} from 'three'
 import {form,N,H,at} from './form.js'
 import {cuffHeight,hemHeight} from './leg.js'
-import {digits,forefoot,rig,posePoint,followToes,ToeMotion} from './toes.js'
+import {digits,forefoot,rig,posePoint,followToes,ToeMotion,maxPoint,pointSegment} from './toes.js'
 import {bendAnkle,padCenters,extendFoot,instepGain} from './sculpt.js'
 
 const surface=form(),front=forefoot(surface),g=front.mesh.geometry
@@ -85,7 +85,7 @@ test('the covered toe box follows the wave without opening the closed seam',()=>
   for(let frame=0;frame<90;frame++){
     m.step(1/60,false)
     const p=surface.rest.slice()
-    followToes(p,rig(m.values,m.spread))
+    followToes(p,rig(m.values,m.spread),surface)
     assert.ok(m.values.every(v=>Math.abs(v)<.15))
     for(let i=0;i<N;i++)for(let a=0;a<3;a++)assert.ok(Math.abs(p[3*i+a]-p[3*at(-i,0)+a])<1e-5)
     assert.notDeepEqual(p.slice(0,3*N),surface.rest.slice(0,3*N))
@@ -118,7 +118,7 @@ test('in the relaxed gesture the small toe curls first and the hallux leads exte
 
 // Cast along Y at the toes, or across Z for the full leg. Bin vertices
 // to restrict the intersection tests to nearby triangles of the closed sock.
-function checkEnvelope(cloth,whole=false){
+function checkEnvelope(cloth,whole=false,rows=23){
   const Y=whole?2:1,Z=whole?1:2
   const skip=k=>whole?surface.cage.verts[k/3][1]>cuffHeight-.25:pos[k]<12.6
   const low=new Float32Array(pos.length/3).fill(Infinity)
@@ -148,7 +148,7 @@ function checkEnvelope(cloth,whole=false){
       }
     }
   }
-  for(let j=0;j<(whole?H-1:23);j++)for(let i=0;i<N;i++){
+  for(let j=0;j<(whole?H-1:rows);j++)for(let i=0;i<N;i++){
     const a=3*at(i,j),b=3*at(i+1,j),c=a+3*N,d=b+3*N
     face(a,b,c);face(b,d,c)
   }
@@ -160,6 +160,51 @@ function checkEnvelope(cloth,whole=false){
 }
 
 test('the stocking wraps the ankle, heel and full foot at rest',()=>checkEnvelope(surface.rest,true))
+
+test('the closed knit follows a full point and independently bent toes',()=>{
+  for(const point of [0,.23,.47,.58,maxPoint]){
+    for(const angles of [[0,0,0,0,0],[0,0,0,-.204,0],[.173,-.204,.173,-.204,.173]]){
+      const cloth=surface.rest.slice(),bones=rig(angles,0,false,0,point)
+      followToes(cloth,bones,surface)
+      front.pose(bones,true)
+      checkEnvelope(cloth,true)
+      // At zero point a vertical ray through the midfoot exits the
+      // underside farther back than in the solver's resting frame.
+      checkEnvelope(cloth,false,36)
+      for(let i=0;i<N;i++)for(let a=0;a<3;a++)
+        assert.ok(Math.abs(cloth[3*i+a]-cloth[3*at(-i,0)+a])<1e-5)
+    }
+  }
+  front.pose(rig(Array(5).fill(0)))
+})
+
+test('pointing fixes the shin, engages the arch and eases the pads back up',()=>{
+  const probe=(x,y,z,frame)=>{
+    const p=[x,y,z]
+    pointSegment(p,0,frame)
+    return new Vector3(...p)
+  }
+  const frame=rig(Array(5).fill(0),0,false,0,maxPoint).point
+  const foot=x=>probe(x,1.5,0,frame)
+  const slope=(a,b)=>{const d=foot(b).sub(foot(a));return Math.atan2(d.y,d.x)}
+  assert.ok(slope(1,4)>slope(10,13))
+  assert.ok(slope(16,21)>slope(10,13)+.04)
+  const toe=padCenters[4]
+  let height=Infinity
+  for(let i=0;i<=14;i++){
+    const bones=rig(Array(5).fill(0),0,false,0,maxPoint*i/14)
+    const p=probe(...toe,bones.point)
+    assert.ok(p.y<height)
+    height=p.y
+    front.pose(bones)
+    for(let k=0;k<pos.length;k+=3){
+      if(surface.cage.verts[k/3][1]<12)continue
+      assert.ok(Math.abs(pos[k]-front.flat[k])<.00002&&Math.abs(pos[k+1]-front.flat[k+1])<.00002)
+    }
+  }
+  front.pose(rig(Array(5).fill(0)))
+  assert.deepEqual(pos,front.flat)
+})
 
 test('the stocking clears the loaded instep as the heel rises',()=>{
   for(const lift of [.25,.5,.75,1]){
@@ -300,8 +345,8 @@ test('five separate nail plates travel with the distal joints without stretching
     if(g.attributes.nailMask.getX(k)>.5)ids[t].push(3*k)
   })
   const distance=(p,i,j)=>Math.hypot(p[i]-p[j],p[i+1]-p[j+1],p[i+2]-p[j+2])
-  for(const standing of [false,true])for(const angle of [-.85,.72]){
-    front.pose(rig(Array(5).fill(angle),.72,standing))
+  for(const [standing,point] of [[false],[true],[false,0],[false,maxPoint]])for(const angle of [-.85,.72]){
+    front.pose(rig(Array(5).fill(angle),.72,standing,0,point))
     for(const plate of ids){
       assert.ok(plate.length>0)
       const center=plate[0]

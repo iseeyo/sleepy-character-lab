@@ -299,7 +299,7 @@ function hindfoot(v){
   v[0]-=.305*bell((y-8.36)/3.33)*front
   // Ease the Achilles into the back of the heel over one long curve.
   const back=1-smooth((x+2.95)/2.46)
-  v[0]-=back*(.176*bell((y-3.95)/1.55)+.161*bell((y-8.68)/3.67))
+  v[0]-=back*(.139*bell((y-3.18)/1.9)+.128*bell((y-9.18)/3.87))
   // Carry the line of the shin diagonally onto the instep.
   const ridge=bell((z-.63+.072*(y-7))/.79)*bell((y-8.37)/4.72)
   v[0]+=.109*front*ridge
@@ -312,10 +312,12 @@ function hindfoot(v){
 function heelPad(v){
   const [x,y,z]=v
   if(x>=0||y>5.6)return
-  const weight=smooth(-x/2.94)*(1-smooth((y-2.15)/3.45))
-  const dx=x-.16,dy=y-2.91,dz=z+.24
-  const radius=Math.hypot(dx/3.91,dy/2.78,dz/2.83)
-  const shift=.78*weight*(1/max(.7,radius)-1)
+  // Wrap the two flanks farther round the heel than the loaded centre.
+  const flank=smooth((Math.abs(z+.2)-.55)/1.75)
+  const weight=smooth(-x/(2.94-.87*flank))*smooth((5.6-y)/3.72)
+  const dx=x-.16,dy=y-2.94,dz=z+.19
+  const radius=Math.hypot(dx/3.97,dy/2.81,dz/2.88)
+  const shift=.84*weight*(1/max(.7,radius)-1)
   v[0]+=dx*shift
   v[1]+=dy*shift
   v[2]+=dz*shift
@@ -328,13 +330,17 @@ function forefootVolume(v){
   const [x,y,z]=v
   if(x<=3.8||x>=17.86)return
   const outer=smooth((.27-z)/4.04)
-  const end=17.86-2.12*outer
-  const along=smooth((x-3.8)/5.9)*smooth((end-x)/(3.73-.49*outer))
+  const end=17.64-2.24*outer
+  const along=smooth((x-3.8)/5.9)*smooth((end-x)/(4.83-.39*outer))
   // Keep the centre low and let the outer slope carry more of the
   // fullness. The pad below has its own contour, independent of this rise.
   const dome=along*bell((x-12.7)/6.62)
   const crown=smooth((y-1.01)/(2.35-1.1*outer))
-  v[1]+=dome*crown*(.255+.225*outer)
+  v[1]+=dome*crown*(.201+.176*outer)
+  // Carry the last part of the slope over the roots, ending before
+  // the individual toe shafts. Keep the apex behind the ball.
+  const roll=bell((x-15.54+1.3*outer)/1.95)*smooth((end-x)/1.75)
+  v[1]+=.126*roll*smooth((y-1.27)/1.1)
 
   const cushion=smooth((-z-1.84)/1.61)*bell((x-14.46)/2.83)*smooth((16.9-x)/1.93)
   v[2]-=.269*cushion*bell((y-1.44)/1.54)
@@ -515,6 +521,9 @@ function blendWebs(verts,faces){
       const w=bridge*dorsal*smooth((.81-u)/1.09)
       v[0]+=roll*w
       v[1]+=lift*w
+      // Soften each valley behind the split without shifting the seam
+      // shared by the two independently rotating toe shafts.
+      v[1]+=.097*dorsal*bell(side/1.18)*bell((u+.8)/1.18)*smooth(-u/.92)
       // Round the small hollow behind the shorter side of each joint.
       const shoulder=bell((side-.65)/.88)*bell((u-.12)/.66)
       v[1]+=.107*shoulder*smooth((y-1.41)/.62)
@@ -776,13 +785,13 @@ function sculptAnatomy(v){
   if(y>2.2&&y<15.5&&x<9.5){
     // Slender, graceful Achilles tendon cord running down the posterior midline
     // above the heel pad, fading before y<3.2 to preserve heel rounding.
-    const achSpan=smooth((y-3.35)/1.95)*smooth((15.2-y)/3.8)
+    const achSpan=smooth((y-2.7)/3.55)*smooth((15.2-y)/4.7)
     const posterior=smooth((-x-1.5)/1.2)
     // Width tapers gently at the narrowest ankle waist (y~6.8) and fans
     // softly toward the calcaneal insertion and calf gastrocnemius.
-    const cordW=.64+.20*bell((y-3.8)/1.5)+.26*smooth((y-9.5)/4.4)
+    const cordW=.79+.42*bell((y-3.8)/2.4)+.3*smooth((y-9.5)/4.4)
     const cord=achSpan*posterior*bell((z+.04)/cordW)
-    v[0]-=.118*cord
+    v[0]-=.079*cord
 
     // Bilateral retromalleolar fossae (gentle feminine hollows flanking the
     // Achilles between tendon and each malleolus). Slightly lower laterally.
@@ -790,8 +799,8 @@ function sculptAnatomy(v){
     const hollowY=lat?6.35:7.25
     const hollowX=lat?-1.65:-1.38
     const hollow=smooth((az-.56)/.78)*smooth((2.75-az)/1.05)
-      *bell((x-hollowX)/1.28)*bell((y-hollowY)/2.85)*smooth((y-3.5)/1.45)
-    v[2]-=side*(lat?.148:.118)*hollow
+      *bell((x-hollowX)/1.48)*bell((y-hollowY)/3.04)*smooth((y-2.95)/2.88)
+    v[2]-=side*(lat?.088:.072)*hollow
     v[0]+=.038*hollow*smooth((-x-.7)/1.2)
 
     // Asymmetric teardrop malleoli: medial higher & gently rounded (base cage
@@ -799,9 +808,9 @@ function sculptAnatomy(v){
     const mx=x-(lat?.02:1.12)
     const my=y-(lat?6.65:8.05)
     const ridgeX=mx+(lat?.16:.11)*my
-    const bone=bell(ridgeX/(lat?.96:1.16))*bell(my/(lat?1.14:1.12))
+    const bone=bell(ridgeX/(lat?1.12:1.24))*bell(my/(lat?1.36:1.3))
       *smooth((az-1.55)/.88)
-    v[2]+=side*(lat?.172:.072)*bone
+    v[2]+=side*(lat?.108:.062)*bone
     // Subtle bony shaft crest ascending smoothly into the fibula/tibia.
     const shaft=bell((mx+(lat?.22:.14)*my)/(lat?.85:.98))
       *smooth((my-.2)/1.5)*smooth((5.4-my)/2.8)*smooth((az-1.35)/.88)
@@ -874,18 +883,28 @@ function sculptAnatomy(v){
     v[2]-=.044*styloid
   }
 
+  // A continuous lower outside edge, with a longer, softer return from
+  // the inner heel to the arch. Keep the centre of support untouched.
+  if(x>0&&x<13&&y<3.4){
+    const sole=smooth((3.4-y)/1.9)*smooth(x/2.4)*smooth((13-x)/2.4)
+    const border=smooth((-z-.65)/1.9)
+    v[1]-=sole*(.109*border*bell((x-5.4)/3.86)
+      +.094*smooth((z-1.1)/1.35)*bell((x-3.3)/2.31))
+    v[2]-=.085*sole*border*bell((x-4.68)/2.69)
+  }
+
   // --- 3. Plantar ball cushion & sub-digital sulcus (toe-root furrow) ---
   if(x>11.5&&x<18.4&&y<1.55&&v[10]===0){
-    const soleMask=1-smooth((y-.55)/.82)
+    const soleMask=(1-smooth((y-.55)/.82))*smooth((x-11.5)/1.65)*smooth((18.4-x)/.88)
     // Lush metatarsal ball cushion (fullest under 1st MT sesamoid pad).
     const ballX=14.1+.22*z
-    const ball=soleMask*bell((x-ballX)/1.45)*smooth((3.6-Math.abs(z+.15))/1.1)
+    const ball=soleMask*bell((x-ballX)/1.96)*smooth((3.8-Math.abs(z+.15))/1.25)
     const sesamoid=1+.35*smooth((z-.6)/1.6)
-    v[1]-=.042*ball*sesamoid
+    v[1]-=.103*ball*sesamoid
     // Clean anatomical sub-digital plantar sulcus separating ball from toes.
     const sulcusX=16.52+.31*z-.032*z*z
     const sulcus=soleMask*bell((x-sulcusX)/.62)*smooth((3.85-Math.abs(z+.2))/1.0)
-    v[1]+=.072*sulcus
+    v[1]+=.046*sulcus
   }
 
   // --- 4. Refined toe phalanx rhythm, hallux medial waist, 5th toe underside & distal pulp ---

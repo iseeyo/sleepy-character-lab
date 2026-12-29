@@ -7,6 +7,88 @@ const fan=[-.19,-.09,-.025,.035,.213]
 const mix=(a,b,t)=>a+(b-a)*t
 export {digits}
 
+// The solver rests at ~27°. When pointing the foot, leave the shin in
+// that frame and share the change in angle between ankle and midfoot.
+export const maxPoint=42*Math.PI/180
+function pointFrame(angle){
+  if(angle===ankleAngle)return null
+  const arch=.26*(angle-ankleAngle)*smooth(angle/ankleAngle)
+  const ankle=angle-arch,delta=ankle-ankleAngle
+  const active=(angle*angle-ankleAngle*ankleAngle)/(maxPoint*maxPoint-ankleAngle*ankleAngle)
+  // The distal pads extend very slightly relative to the ball in a
+  // deep point. Use the same rotation across all five roots.
+  const tip=.105*max(0,active)**2
+  const frame={ankle,arch,tip,active,c:cos(delta),s:sin(delta)}
+  // More than half the vertices lie in the rigid toe region. Compose
+  // the rotations once per pose, using the end of the roll as origin.
+  const origin=[16,1.52,0]
+  curvePoint(origin,0,frame)
+  const pitch=delta+arch-tip
+  return {...frame,origin,tc:cos(pitch),ts:sin(pitch)}
+}
+
+// Sweep a changing tangent along the longitudinal arch. Past the ball
+// the entire toe fan moves rigidly, including curled joints and nails.
+const archStart=4.8,archRun=8.2
+export function pointSegment(points,k,frame){
+  if(!frame)return
+  if(points[k]<16)return curvePoint(points,k,frame)
+  const x=points[k]-16,y=points[k+1]-1.52
+  points[k]=frame.origin[0]+frame.tc*x+frame.ts*y
+  points[k+1]=frame.origin[1]+frame.tc*y-frame.ts*x
+}
+function curvePoint(points,k,frame){
+  let x=points[k],y=points[k+1],z=points[k+2]
+  if(y>=12){
+    bendAnkle(x,y,ankleAngle,points,k)
+    return
+  }
+  const {ankle,arch,tip,active,c,s}=frame
+  if(x<4.8){
+    // The cord narrows above its broad insertion. Keep the unloaded pad
+    // round even when the posterior side of the ankle is compressed.
+    const back=active*smooth((1.5-x)/3.8)
+    const tendon=back*smooth((y-3)/3)*smooth((12-y)/4)
+    const heel=back*bell((y-2.52)/1.84)*smooth((6-y)/2.6)
+    const insertion=back*bell((y-7.9)/1.78)*smooth((12-y)/2.6)
+    x-=.05*tendon*bell(z/.88)+.068*heel+.137*insertion
+    y-=.065*heel*bell((y-1.15)/1.62)
+    points[k+2]=z*(1-.042*tendon+.015*heel)
+  }
+  if(x>2&&x<15.7){
+    // Lengthen the front of the ankle over the instep and lift the
+    // medial edge slightly as the arch engages.
+    const mid=active*smooth((x-2)/4)*smooth((13-x)/4)
+    const dorsal=smooth((y-2)/1.9)*smooth((12-y)/3.4)
+    const roll=active*bell((x-12.54)/2.09)*smooth((15.7-x)/1.6)
+    y+=mid*.14*bell((y-1)/1.45)*smooth((z+2.4)/4.6)
+      +dorsal*(.162*roll-.099*mid*bell((x-7.64)/2.54))
+    points[k+2]-=.065*mid*smooth((z-.2)/2.3)*smooth((4.5-y)/3.4)
+  }
+  if(x>archStart){
+    const u=(x-archStart)/archRun,a=arch*smooth(u)
+    let run=u<1?archRun*u*u*u*(1-.5*u):x-archStart-.5*archRun
+    const v=(x-13)/3
+    if(tip&&v>0){
+      const turn=tip*smooth(v)
+      const reach=v<1?3*v*v*v*(1-.5*v):x-14.5
+      const h=y-1.52
+      const shift=reach*(cos(turn)-1)-h*sin(turn)
+      y+=h*(cos(turn)-1)+reach*sin(turn)
+      x+=shift
+      run+=shift
+    }
+    const h=y-2
+    x+=run*(cos(a)-1)+h*sin(a)
+    y+=h*(cos(a)-1)-run*sin(a)
+  }
+  bendAnkle(x,y,ankle,points,k)
+  // Inverse rotation about the centre of the ankle (0, 8).
+  const dx=points[k],dy=points[k+1]-8
+  points[k]=c*dx+s*dy
+  points[k+1]=8+c*dy-s*dx
+}
+
 // Ground plane at y=0. Let the heel, ball and pads carry the load.
 // Only the soft underside compresses. The nail beds move as a unit.
 export function supportHeight(x,y,z){
@@ -122,12 +204,13 @@ export function posePoint(x,y,z,bones,t,out,offset){
   }
   out[offset]=x;out[offset+1]=y;out[offset+2]=z
 }
-export function rig(angles,spread=0,standing=false,lift=0){
+export function rig(angles,spread=0,standing=false,lift=0,point=ankleAngle){
   const bones=digits.map((_,i)=>joint(i,angles[i],standing))
   bones.angles=angles
   bones.spread=spread
   bones.standing=standing
   bones.lift=standing?lift:0
+  bones.point=standing?null:pointFrame(point)
   return bones
 }
 
@@ -199,7 +282,7 @@ export function forefoot(surface,material){
   function solve(bones,covered,lift){
     // The top of the forefoot reaches into the ankle bend. Keep the web
     // vertices in the same rest frame as the adjoining instep.
-    const source=bones.standing?upright:flat
+    const source=bones.standing||bones.point?upright:flat
     p.array.set(source)
     for(const i of moving){
       const k=i*3
@@ -226,6 +309,7 @@ export function forefoot(surface,material){
     }
     // Reserve a quarter millimetre for the knit under the contact patch.
     if(bones.standing)plant(p.array,lift,covered?.026:0)
+    else if(bones.point)for(let k=0;k<p.array.length;k+=3)pointSegment(p.array,k,bones.point)
     p.needsUpdate=true
     g.computeVertexNormals();g.boundingSphere=null
   }
@@ -254,9 +338,15 @@ export function forefoot(surface,material){
   return {mesh,pose,owner,flat}
 }
 
-// The cloth solver runs in the pointed rest pose. Rotate the drag into
-// that frame and its displacement back out when the shin is upright.
-export function pullAngle(y){return ankleAngle*smooth((y-4)/8)}
+// Rotate a drag back into the knit solver's frame. Use the inverse for
+// cloth displacement so the knit's stretch survives changes of pose.
+export function pullAngle(x,y,bones){
+  const u=smooth((y-4)/8)
+  if(bones.standing)return ankleAngle*u
+  if(!bones.point)return 0
+  const {ankle,arch,tip}=bones.point
+  return (ankle-ankleAngle)*(1-u)+arch*smooth((x-archStart)/archRun)-tip*smooth((x-13)/3)
+}
 
 // Interpolate joint rotations across adjacent toes for the continuous knit.
 // Motion is smaller while covered, since the toe box limits spread.
@@ -266,7 +356,7 @@ export function followToes(array,bones,surface){
     const {upright,rest}=surface
     for(let k=0;k<array.length;k+=3){
       const x=array[k]-rest[k],y=array[k+1]-rest[k+1]
-      const a=pullAngle(upright[k+1]),c=cos(a),s=sin(a)
+      const a=pullAngle(upright[k],upright[k+1],bones),c=cos(a),s=sin(a)
       array[k]=upright[k]+c*x+s*y
       array[k+1]=upright[k+1]+c*y-s*x
       array[k+2]+=upright[k+2]-rest[k+2]
@@ -282,8 +372,39 @@ export function followToes(array,bones,surface){
     const t=smooth((z-digits[a][2])/(digits[b][2]-digits[a][2]))
     posePoint(x,y,z,bones,a,temp,0);posePoint(x,y,z,bones,b,temp,3)
     for(let i=0;i<3;i++)array[k+i]=mix(temp[i],temp[3+i],t)
+    // Where two toes bend in opposite directions the knit bridges
+    // whichever pad is closer to the outer surface. A simple average
+    // can cut across the edge of that pad, especially at the toe seam.
+    if(surface&&!bones.standing&&x>16){
+      const nx=surface.normals[k],ny=surface.normals[k+1]
+      const dy=temp[4]-temp[1]
+      const d=(temp[3]-temp[0])*nx+dy*ny
+      const w=d>0?t:1-t
+      const bridge=Math.min(.57,abs(d))*(1-w)*smooth(w/.31)
+      // At the rounded seam a vertical shear also needs forward
+      // clearance. Taper it to zero over the centre of either pad.
+      const seam=.42*Math.min(1,dy*dy)*max(0,nx)*4*t*(1-t)
+      const extra=(bridge+seam)*smooth((x-16)/2.3)
+      array[k]+=nx*extra
+      array[k+1]+=ny*extra
+    }
   }
   if(bones.standing)plant(array,bones.lift)
+  else if(bones.point){
+    const {upright,rest}=surface
+    for(let k=0;k<array.length;k+=3){
+      if(upright[k+1]>=12)continue
+      const dx=array[k]-rest[k],dy=array[k+1]-rest[k+1]
+      const a=pullAngle(upright[k],upright[k+1],bones),c=cos(a),s=sin(a)
+      array[k]=upright[k];array[k+1]=upright[k+1]
+      const dz=array[k+2]-rest[k+2]
+      array[k+2]=upright[k+2]
+      pointSegment(array,k,bones.point)
+      array[k]+=c*dx+s*dy
+      array[k+1]+=c*dy-s*dx
+      array[k+2]+=dz
+    }
+  }
 }
 
 export class ToeMotion{
@@ -292,16 +413,28 @@ export class ToeMotion{
     this.rest=[0,0,0,0,0]
     this.splay=0
     this.lift=0
+    this.point=ankleAngle
+    this.pointing=false
+    this.phase=0
     this.wave=false
     this.hold=null
     this.spread=0
     this.time=0
   }
-  step(dt,open){
+  cyclePoint(on){
+    this.pointing=on
+    if(on)this.phase=Math.acos(1-2*this.point/maxPoint)
+  }
+  step(dt,open,standing=false){
     if(this.wave)this.time+=dt
     const strength=open?1:.24
     const ease=1-exp(-dt*15)
     let dirty=false
+    if(this.pointing&&!standing){
+      this.phase+=Math.min(dt,.08)*2*Math.PI/5.6
+      this.point=maxPoint*(1-cos(this.phase))*.5
+      dirty=true
+    }
     const time=(this.time+.15*sin(.78*this.time))%5.8
     for(let t=0;t<5;t++){
       // Relax, curl, release, then a smaller second flex. The smaller toes

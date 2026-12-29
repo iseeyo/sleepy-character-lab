@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {form,N,H,at} from './form.js'
-import {instepGain} from './sculpt.js'
+import {instepGain,ankleAngle} from './sculpt.js'
 import {Foot,defaults} from './foot.js'
-import {pullAngle} from './toes.js'
+import {pullAngle,maxPoint,pointSegment} from './toes.js'
 import {ground} from './ground.js'
 import {skirt,SkirtMotion} from './skirt.js'
 
@@ -48,13 +48,14 @@ const singles={
 const pairs={
   all:{yaw:-.965,pitch:.226,roll:0,focus:[2,42,0],width:56,height:115},
   cuff:{yaw:-1.161,pitch:.103,roll:0,focus:[-.7,69,0],width:55,height:47},
-  foot:{yaw:-1.31,pitch:.90,roll:0,focus:[9.8+instepGain*.58,2.25,0],width:26,height:26.6},
-  toes:{yaw:-1.49,pitch:.925,roll:.015,focus:[17.1+instepGain,1.45,0],width:22.1,height:14.2},
+  foot:{yaw:-1.31,pitch:.90,roll:0,focus:[10.15+instepGain*.58,1.96,0],width:26,height:29.4},
+  toes:{yaw:-1.49,pitch:.925,roll:.015,focus:[17.1+instepGain,1.45,0],width:22.1,height:15.2},
   stand:{yaw:-1.34,pitch:.615,roll:0,focus:[10.5+instepGain*.58,2.4,0],width:29,height:24.6},
   heel:{yaw:1.395,pitch:-.08,roll:0,focus:[1,5,0],width:25.4,height:20.8}
 }
 // Single-foot links keep enough horizontal room for a side profile on phones.
 const profiles={
+  point:{...singles.foot,view:'foot',side:'left',yaw:-.46,pitch:.34,roll:-.33,focus:[6.95,3.1,0],width:30,height:32.5},
   knit:{...singles.foot,view:'foot',side:'left',covered:true,zoom:1.15},
   front:{...singles.toes,view:'toes',side:'left',yaw:-1.57,pitch:.496,width:15,zoom:1.55},
   high:{...singles.toes,view:'toes',side:'left',yaw:-1.57,pitch:1.063,width:14.5,zoom:1.43},
@@ -75,6 +76,17 @@ const panelSpace=()=>innerWidth<=900||innerHeight<=600?0:
 function render(){
   stage.rotation.set(tilt,angle,roll,'ZXY')
   model.position.set(...framing.focus).multiplyScalar(-1)
+  const visible=displayed()
+  // Keep the close-up centred on the moving pads when the ankle turns.
+  if(viewName==='toes'){
+    model.position.set(0,0,0)
+    for(const f of visible){
+      const focus=framing.focus.slice()
+      pointSegment(focus,0,f.bones.point)
+      model.position.sub(vec(...focus))
+    }
+    model.position.divideScalar(visible.length)
+  }
   const portrait=innerWidth/innerHeight<.79
   stage.position.x=-panelSpace()*.5/scale
   let y=portrait?-innerHeight*.075:40
@@ -87,7 +99,6 @@ function render(){
     y=max(y,extent[viewName]*scale/zoom+bottom-innerHeight/2)
   }
   stage.position.y=y/scale
-  const visible=displayed()
   for(const f of visible){
     footprintDirty||=f.changed
     f.prepare()
@@ -146,6 +157,7 @@ function view(name=viewName,frame=(solo?singles:pairs)[name]){
   sun.updateProjectionMatrix()
   project.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse)
   document.body.classList.toggle('standing',name==='stand')
+  document.body.classList.toggle('suspended',!standing)
   document.body.classList.toggle('studio',longView())
   document.body.classList.toggle('detail',name==='cuff')
   for(const f of feet){
@@ -428,7 +440,8 @@ canvas.onpointermove=e=>{
     tip.textContent=foot.label+' · '+(ratio>.82?'即将断裂 ':'拉伸进度 ')+Math.round(min(1,ratio)*100)+'%'
     v.z=min(6,.12+amount*.95)
     v.clampLength(0,12).applyMatrix3(toLocal)
-    if(foot.standing)v.applyAxisAngle(vec(0,0,1),pullAngle(surface.upright[3*drag.id+1]))
+    const k=3*drag.id
+    v.applyAxisAngle(vec(0,0,1),pullAngle(surface.upright[k],surface.upright[k+1],foot.bones))
     vec().fromArray(start).add(v).toArray(target)
     if(ratio>=1){
       cloth.rupture(drag.id,v.toArray());p.drag=foot.drag=null
@@ -461,7 +474,7 @@ const toeNames=['小趾','第四趾','第三趾','第二趾','大脚趾']
 const posePanel=$('#posture')
 const joints=[
   ...[4,3,2,1,0].map(id=>[id,toeNames[id],-49,41]),
-  ['splay','张开',0,100],['lift','抬跟',0,100],
+  ['splay','张开',0,100],['point','绷脚',0,Math.round(maxPoint*180/PI)],['lift','抬跟',0,100],
   ['stride','前后移位',-2.5,2.5,.1],['turn','脚尖外转',0,10]
 ]
 for(const [id,label,low,high,step=1] of joints){
@@ -483,12 +496,17 @@ function updateRange(input,get,unit){
   input.style.setProperty('--v',100*(input.value-input.min)/(input.max-input.min)+'%')
   input.previousElementSibling.querySelector('output').textContent=value===null?'不同':value+unit
 }
+const pointInput=$('#pose-point')
+const pointDegrees=f=>Math.round(f.motion.point*180/PI)
 function syncControls(){
   swayLabel()
   for(const el of document.querySelectorAll('[data-side]'))el.setAttribute('aria-pressed',String(el.dataset.side===side))
   toggle('#solo',solo)
   $('#solo').textContent=solo?'同框':'单看'
   const wave=common(f=>f.motion.wave),bare=common(f=>f.bare)
+  const pointing=common(f=>f.motion.pointing)
+  toggle('#pointing',pointing)
+  $('#pointing').textContent=pointing?'停止绷脚':'连续绷脚'
   toggle('#wave',wave);toggle('#bare',bare)
   $('#wave span').textContent=wave===true?'停止屈伸':'活动脚趾'
   $('#bare').textContent=bare===true?'显示丝袜':'隐藏丝袜'
@@ -509,6 +527,7 @@ function syncControls(){
   for(const el of document.querySelectorAll('[data-joint]')){
     const key=el.dataset.joint
     if(key==='splay'||key==='lift')updateRange(el,f=>Math.round(100*f.motion[key]),'%')
+    else if(key==='point')updateRange(el,pointDegrees,'°')
     else if(key==='stride'||key==='turn')updateRange(el,f=>f[key],key==='turn'?'°':' cm')
     else updateRange(el,f=>Math.round(180*f.motion.rest[key]/PI),'°')
   }
@@ -541,6 +560,11 @@ function setSway(on,immediate=false){
   }
 }
 $('#sway').onclick=()=>setSway(!swaying)
+$('#pointing').onclick=()=>{
+  const start=common(f=>f.motion.pointing)!==true
+  if(start&&viewName==='toes')view('foot',solo?profiles.point:pairs.foot)
+  command(f=>f.motion.cyclePoint(start))
+}
 $('#bare').onclick=()=>{
   const hide=common(f=>f.bare)!==true
   command(f=>f.showForm(hide));setMode('pull')
@@ -583,6 +607,15 @@ for(const tab of document.querySelectorAll('[data-tab]'))tab.onclick=()=>{
 }
 for(const el of document.querySelectorAll('[data-joint]'))el.oninput=()=>{
   const key=el.dataset.joint,value=Number(el.value)
+  if(key==='point'){
+    if(upright()||viewName==='toes')view('foot',solo?profiles.point:pairs.foot)
+    command(f=>{
+      f.motion.cyclePoint(false)
+      f.motion.point=value===Math.round(ankleAngle*180/PI)?ankleAngle:value*PI/180
+      f.pose()
+    })
+    return
+  }
   if(key==='lift')setSway(false,true)
   const standing=['lift','stride','turn'].includes(key)
   if(standing&&!upright())view('stand')
@@ -601,6 +634,8 @@ $('#defaults').onclick=()=>{
   if(posePanel.hidden)applyFabric(defaults)
   else command(f=>{
     f.motion.rest.fill(0)
+    f.motion.cyclePoint(false)
+    f.motion.point=ankleAngle
     f.motion.wave=false
     f.motion.splay=f.motion.lift=0
     f.stride=f.turn=0
@@ -646,6 +681,8 @@ function frame(now){
     if(f.model.visible&&f.changed)dirty=true
   }
   if(pleats.visible&&drape.update(elapsed))dirty=true
+  if(!upright()&&!posePanel.hidden&&feet.some(f=>f.motion.pointing&&f.model.visible))
+    updateRange(pointInput,pointDegrees,'°')
   if(dirty)render()
   requestAnimationFrame(frame)
 }
@@ -669,6 +706,13 @@ function linkedView(){
     left.motion.lift=.37
   }
   view(bare||profile||sceneName==='cuff'?sceneName:'all',profile)
+  if(name==='point'){
+    for(const f of selected()){
+      f.motion.cyclePoint(false)
+      f.motion.point=maxPoint
+    }
+    $('[data-tab=posture]').click()
+  }
   for(const f of feet){
     f.showForm(bare)
     if(viewName==='stand'||profile)f.material({polish:name==='stand'||name==='arch'?'wine':'natural'})
