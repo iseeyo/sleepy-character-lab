@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
 
-export const filename = 'Ivory-Refined-V3.3.glb'
-export const page = new URL('./Ivory-V3.3.html', import.meta.url)
+export const filename = 'Ivory-Refined-V3.9.glb'
+export const page = new URL('./Ivory-V3.9.html', import.meta.url)
 export const tag = '<script type="application/octet-stream" id="model">'
-export const digest = '94a1fda619f7d6a336d27aeff3957fa28122eec3ee6fac4192867743593761f4'
+export const digest = '8bd5615a7d91c77af2446b0d8181c7397a6c8d8cea7a7935f5a5af65d6ca4d2f'
 
 export function verify(model) {
   assert.equal(model.toString('ascii', 0, 4), 'glTF')
@@ -15,7 +15,7 @@ export function verify(model) {
   assert.equal(
     createHash('sha256').update(model).digest('hex'),
     digest,
-    'Expected the approved Ivory V3.3 model',
+    'Expected the approved Ivory V3.9 model',
   )
   return model
 }

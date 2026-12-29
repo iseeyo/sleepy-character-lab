@@ -26,4 +26,4 @@ readPayload(html)
 const temp = fileURLToPath(page) + '.tmp'
 writeFileSync(temp, html)
 renameSync(temp, page)
-console.log('Ivory V3.3', Buffer.byteLength(html), 'bytes')
+console.log('Ivory V3.9', Buffer.byteLength(html), 'bytes')

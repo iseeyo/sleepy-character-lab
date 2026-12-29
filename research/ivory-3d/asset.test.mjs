@@ -6,11 +6,11 @@ import { page, readPayload, filename } from './asset.mjs'
 
 const html = readFileSync(page, 'utf8')
 
-test('the offline page carries exactly one verified, self-contained V3.3 GLB', () => {
+test('the offline page carries exactly one verified, self-contained V3.9 GLB', () => {
   const glb = gunzipSync(readPayload(html))
   const length = glb.readUInt32LE(12)
   const model = JSON.parse(glb.toString('utf8', 20, 20 + length))
-  assert.equal(model.nodes[0].name, 'Ivory - V3.3')
+  assert.equal(model.nodes[0].name, 'Ivory - V3.9')
   assert.equal(model.buffers.length, 1)
   assert.equal(model.buffers[0].byteLength, glb.length - 28 - length)
   assert.equal(model.buffers[0].uri, undefined)
@@ -35,6 +35,8 @@ test('viewer has no comparison controls or external scripts', () => {
     'mouth',
     'cuff',
     'feet',
+    'near',
+    'far',
     'back',
   ])
     assert(ui.includes('data-shot="' + shot + '"'))

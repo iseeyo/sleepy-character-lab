@@ -9,12 +9,14 @@ const shotDefs = {
   all: [0.583, 1.29, 0.41],
   portrait: [0.9, 0.61, 0.394],
   face: [1.071, 0.208, 0.193],
-  eyes: [1.077, 0.077, 0.102],
-  mouth: [1.041, 0.064, 0.081],
-  nose: [1.057, 0.064, 0.078],
-  detail: [1.061, 0.131, 0.143],
-  feet: [0.082, 0.196, 0.277],
-  cuff: [0.755, 0.325, 0.383],
+  eyes: [1.077, 0.077, 0.102, -0.009, 0.035],
+  mouth: [1.041, 0.064, 0.081, 0, 0.041],
+  nose: [1.057, 0.064, 0.078, -0.0048, 0.0465],
+  detail: [1.062, 0.127, 0.128, -0.006, 0.03],
+  feet: [0.059, 0.144, 0.239, 0.033, 0.044, 0.19],
+  near: [0.035, 0.086, 0.114, 0.091, 0.097, 0.265],
+  far: [0.032, 0.086, 0.114, -0.02, 0.004, 0.265],
+  cuff: [0.745, 0.261, 0.366, -0.005, 0.042],
   back: [0.584, 1.29, 0.41],
 }
 let shot = 'face',
@@ -89,7 +91,7 @@ async function start() {
   const save = $('#save')
   save.onclick = () => {
     const link = document.createElement('a')
-    link.download = 'Ivory-Refined-V3.3.glb'
+    link.download = 'Ivory-Refined-V3.9.glb'
     link.href = URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' }))
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60000)
@@ -125,7 +127,7 @@ function paint(time = performance.now()) {
   frame = 0
   if (spin && last) yaw += Math.max(0, Math.min(115, time - last)) * 0.000385
   last = time
-  const [cy, h, w] = shotDefs[shot]
+  const [cy, h, w, tx = 0, tz = 0] = shotDefs[shot]
   const deg = Math.round((yaw * 180) / Math.PI),
     angle = ((deg % 360) + 360) % 360
   for (const button of all('[data-dir]')) {
@@ -137,18 +139,7 @@ function paint(time = performance.now()) {
     angle === 0 ? '0°' : angle === 180 ? '180°' : angle > 180 ? 360 - angle + '° →' : '← ' + angle + '°'
   $('#needle').setAttribute('transform', 'rotate(' + angle + ' 14 14)')
   const height = Math.max(h, (w * H) / W) / zoom
-  const y = cy + pan,
-    tx = shot === 'eyes' ? -0.009 : shot === 'nose' ? -0.0048 : shot === 'detail' ? -0.006 : 0,
-    tz =
-      shot === 'eyes'
-        ? 0.035
-        : shot === 'mouth'
-          ? 0.041
-          : shot === 'nose'
-            ? 0.0465
-            : shot === 'detail'
-              ? 0.027
-              : 0
+  const y = cy + pan
   camera.position.set(
     tx + Math.sin(yaw) * Math.cos(pitch) * 2,
     y + Math.sin(pitch) * 2,
@@ -188,7 +179,7 @@ function change(s) {
   zoom = 1
   pan = 0
   if (!keep) yaw = s === 'back' ? Math.PI : 0
-  pitch = s === 'feet' ? 0.105 : 0
+  pitch = shotDefs[s][5] ?? 0
   refresh()
 }
 for (const b of all('[data-dir]'))

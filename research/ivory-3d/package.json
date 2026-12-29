@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "refine": "node refine/run.mjs",
     "test": "node --test"
   },
   "dependencies": {
