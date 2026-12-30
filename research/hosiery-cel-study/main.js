@@ -448,7 +448,8 @@ canvas.onpointermove=e=>{
     if(type==='skirt'){drape.pull(offset);return}
     const {cloth}=f
     if(!cloth.grab)return
-    offset.applyAxisAngle(zAxis,pullAngle(surface.upright[3*drag.id+1]))
+    const k=3*drag.id
+    offset.applyAxisAngle(zAxis,pullAngle(surface.upright[k],surface.upright[k+1],f.bones))
     new Vector3().fromArray(cloth.grab.start).add(offset).toArray(cloth.grab.target)
     const amount=distance/cloth.resistance
     hint.textContent=f.label+' · 拉伸 '+Math.round(Math.min(1,amount)*100)+'%'
