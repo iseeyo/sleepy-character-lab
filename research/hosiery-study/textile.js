@@ -37,14 +37,19 @@ export function mannequin(map,projection){
     varying float contact;
     varying vec3 neutral;
     void main()`).replace('st=uv;', 'toe=digit;neutral=bind;contact=nailMask;joint=vec3(zone,flex[int(zone.x)]);')
-  return new T.ShaderMaterial({uniforms:{
+  const uniforms={
     standing:{value:false},polish:{value:false},instepGain:{value:instepGain},
     hemLift:{value:new T.Vector3()},
-    plateSize:{value:plateSizes},grainMap:{value:skinNoise()},flex:{value:new Float32Array(5)},
+    plateSize:{value:plateSizes},flex:{value:new Float32Array(5)},
     map:{value:map},projection:{value:projection},
     start:{value:new Float32Array(20)},end:{value:new Float32Array(20)}
-  },vertexShader:skinVertex,
-    fragmentShader:common+`
+  }
+  // The cel viewer supplies its own surface shaders, but shares the rig
+  // and vertex attributes. Omit the realistic textures in that build.
+  const skin=new T.ShaderMaterial({uniforms,vertexShader:skinVertex})
+  if(typeof __CEL_ONLY__==='undefined'||!__CEL_ONLY__){
+    uniforms.grainMap={value:skinNoise()}
+    skin.fragmentShader=common+`
     uniform sampler2D map;
     uniform bool standing,polish;
     uniform vec3 hemLift;
@@ -67,7 +72,7 @@ export function mannequin(map,projection){
     // Occlusion by the other four digits, sampled along their moving
     // centre lines. Use the solid angle of the nearest spherical section.
     uniform vec4 start[5],end[5];
-    vec2 visibility(vec3 N,vec3 L,float web){
+    vec2 visibility(vec3 N,vec3 L,float web,out float gap){
       float ao=0.,shade=0.;
       float nearest=0.,second=0.;
       for(int i=0;i<5;i++){
@@ -86,12 +91,14 @@ export function mannequin(map,projection){
         shade+=smoothstep(.12,.55,alongLight)*(1.-smoothstep(r-.06,r+.54*max(0.,alongLight),miss))
           *smoothstep(-.13,.54,elevation);
       }
-      // At the bottom of a narrow cleft the normal faces the sky again.
-      // Both adjacent toes still screen the light, even when flexed.
-      float shelter=web*smoothstep(.38,.8,second);
-      ao=max(ao,.66*shelter);
-      shade=max(shade,.43*shelter);
-      return vec2(exp(-1.48*ao),exp(-1.45*shade));
+      // Keep the root shadow narrow. Two nearby toes also reflect light
+      // back into the gap, especially on the sides facing each other.
+      gap=smoothstep(.38,.84,second);
+      float shelter=web*gap;
+      ao=max(ao,.39*shelter);
+      shade=max(shade,.29*shelter);
+      vec2 visible=exp(-vec2(1.48*ao,1.45*shade));
+      return mix(visible,vec2(1.),.27*web+vec2(.34,.21)*gap);
     }
     // Filtered microrelief expressed in surface rather than screen units.
     vec3 bump(vec3 N,float h){
@@ -116,7 +123,8 @@ export function mannequin(map,projection){
       float along=skin.x-.37*min(skin.z,1.);
       float web=smoothstep(.62,1.65,skin.y)*smoothstep(13.9,16.05,along)
                *(1.-smoothstep(17.45,19.32,along));
-      vec2 light=mix(visibility(N,L,web),vec2(1.),.27*web);
+      float gap;
+      vec2 light=visibility(N,L,web,gap);
       float f=toe.x;
       vec2 a=toe.zw;
       float texel=max(length(dFdx(skin)),length(dFdy(skin)));
@@ -146,15 +154,15 @@ export function mannequin(map,projection){
       // clearer creamy-ivory luminosity over taut bony/tendon landmarks.
       float heel=gauss((skin.x+1.65)/2.95)*gauss((skin.y-2.55)/2.25);
       float ankle=gauss((skin.y-8.1)/1.55)*gauss((skin.x-.55)/1.45);
-      float latMal=gauss((skin.y-6.7)/1.25)*gauss((skin.x-.05)/1.25)*smoothstep(-1.4,-2.4,skin.z);
+      float latMal=gauss((skin.y-6.7)/1.25)*gauss((skin.x-.05)/1.25)*(1.-smoothstep(-2.4,-1.4,skin.z));
       float medMal=gauss((skin.y-8.0)/1.30)*gauss((skin.x-1.1)/1.30)*smoothstep(1.4,2.4,skin.z);
       float achillesRidge=gauss((skin.x+2.95)/.85)*gauss(skin.z/.75)*smoothstep(3.5,6.5,skin.y)*(1.-smoothstep(12.,16.,skin.y));
       float bony=clamp(latMal+medMal+.75*achillesRidge+.40*gauss((skin.x-9.5)/4.2)*smoothstep(2.4,4.2,skin.y),0.,1.);
       float ball=gauss((skin.x-14.45)/2.15)*gauss((skin.y-1.65)/1.85);
       float sole=1.-smoothstep(.55,2.55,skin.y);
       float borderBlush=gauss((skin.y-1.05)/.72)*smoothstep(1.8,3.2,abs(skin.z))*smoothstep(-2.,15.,skin.x);
-      float blush=.30*heel+.07*ankle+.18*ball+.26*sole+.09*borderBlush+.06*knuckle
-            +.64*gauss((f-.955)/.345)+.09*gauss((f-.08)/.28);
+      float blush=.42*heel+.08*ankle+.21*ball+.26*sole+.09*borderBlush+.09*knuckle
+            +.72*gauss((f-.955)/.345)+.10*gauss((f-.08)/.28);
       vec3 base=vec3(.996,.929,.906)+vec3(.011,.015,.017)*bloom
             +.008*tint+.005*mottling+.004*tissue+.004*fine*grain;
       base+=vec3(.018,-.072,-.056)*blush+vec3(.010,.020,.028)*sole;
@@ -162,25 +170,26 @@ export function mannequin(map,projection){
       base+=vec3(.020,.014,.010)*lip-vec3(.112,.140,.122)*bed;
       base-=vec3(.036,.060,.048)*crease;
 
-      // Physically-inspired chromatic subsurface scattering (SSS):
-      // Sculpted directional depth so tendons, malleoli, Achilles hollows and
-      // toe contours read unmistakably, while luminous fair-ivory studio fill
-      // and warm hemoglobin terminator wrap keep skin supple and translucent.
+      // Let a broad fill reach the sides of the ankle and the arch.
+      // Trade some direct light for it to keep detail on the lit instep.
       float thin=clamp(pulp+.55*web+.40*achillesRidge+.25*borderBlush,0.,1.);
       vec3 wrap=vec3(.58,.43,.37)+vec3(.11,.065,.048)*thin;
       vec3 Ndiff=normalize(mix(N,Np,.48));
       float ndl=dot(Ndiff,L);
       vec3 D=clamp((ndl+wrap)/(1.+wrap),0.,1.);
       // Subtle warm hemoglobin scatter band right along the shadow terminator.
-      float sssBand=exp(-pow((ndl+.08)/.40,2.))*(.45+.55*thin);
-      vec3 sssGlow=vec3(.082,.030,.018)*sssBand*mix(.45,1.,light.y);
-      vec3 key=vec3(.552,.546,.534)*D*mix(vec3(.58,.45,.43),vec3(1.),light.y);
+      float sssBand=gauss((ndl+.08)/.40)*(.45+.55*thin);
+      vec3 sssGlow=vec3(.068,.026,.023)*sssBand*mix(.45,1.,light.y);
+      vec3 key=vec3(.470,.468,.462)*D*mix(vec3(.58,.45,.43),vec3(1.),light.y);
       float fill=clamp(.48+.52*dot(Ndiff,F),0.,1.);
-      vec3 bounce=vec3(.336,.332,.352)+vec3(.192,.196,.206)*fill;
-      vec3 color=base*(key+bounce+sssGlow);
+      vec3 bounce=vec3(.421,.416,.435)+vec3(.196,.196,.201)*fill;
+      // Side walls facing away from the key pick up diffuse skin light.
+      bounce+=vec3(.108,.095,.091)*gap*(1.-smoothstep(-.65,.30,ndl));
       float nDotV=clamp(abs(N.z),0.,1.);
       float slope=1.-nDotV;
       float edge=slope*slope;
+      // At grazing angles keep a soft contour under the reflected rim.
+      vec3 color=base*(key+bounce+sssGlow)*(1.-.12*edge);
       float skinFresnel=.022+.978*pow(slope,5.);
 
       // Soft matte-satin skin reflection (no waxy plastic glare) + silky velvet rim.
@@ -198,18 +207,16 @@ export function mannequin(map,projection){
       // Delicate warm backlit translucency on thin toe edges (never sunburned).
       color+=vec3(.062,.038,.032)*edge*(.55+.35*thin+.18*blush)*(1.-.72*web);
 
-      // Multi-bounce colored inter-toe occlusion: light bouncing between
-      // adjacent fair toes shifts into warm luminous peach-coral before
-      // deepening into a soft warm shadow inside the tightest cleft.
-      vec3 aoBounce=pow(vec3(max(.001,light.x)),vec3(.80,1.09,1.18));
-      color*=mix(vec3(.66,.51,.52),aoBounce,.78);
+      // Tint only the occluded fraction. Fully visible skin must receive
+      // the full diffuse and reflected light, even far from the toe gaps.
+      vec3 aoBounce=pow(vec3(max(.001,light.x)),vec3(.75,.98,1.04));
+      color*=mix(vec3(.19,.13,.14),vec3(1.),aoBounce);
       color+=vec3(.112,.068,.052)*web*(1.-light.x)*smoothstep(.08,.65,light.x);
       float sideLight=max(0.,dot(Ndiff,normalize(vec3(-.85,.54,.15))));
       color+=(standing?.050:.040)*(sideLight-.46)*vec3(1.,.944,.88)*light.x;
       if(standing){
-        color*=vec3(.997,.994,.970);
         // Subtle warm studio floor bounce near the contact rim.
-        color+=vec3(.026,.017,.010)*smoothstep(1.5,.18,local.y)*(1.-.5*pad);
+        color+=vec3(.026,.017,.010)*(1.-smoothstep(.18,1.5,local.y))*(1.-.5*pad);
         color+=vec3(.034,.012,.005)*slope*blush;
         color+=vec3(.016,.024,.032)*smoothstep(.52,.94,slope)*(1.-pad);
         // Ground contact AO deepening crisply right where the sole meets y=0.
@@ -225,14 +232,18 @@ export function mannequin(map,projection){
         color+=vec3(.019,-.049,-.044)*gauss((local.y-47.7)/3.6)*smoothstep(.5,5.,local.x);
         color+=vec3(.005,-.023,-.019)*gauss((local.y-${cuffHeight})/.76)*sockShadow;
       }
-      // Smooth highlight shoulder compression to preserve delicate curvature.
-      vec3 excess=max(color-.92,vec3(0.));
-      color=min(color,vec3(.92))+.08*(1.-exp(-excess/.08));
-      color*=1.-vec3(.176,.207,.225)*sockShadow;
+      // Share part of the highlight roll-off across channels so the
+      // brightest reflections lighten gradually without losing all hue.
+      float peak=max(color.r,max(color.g,color.b));
+      vec3 excess=max(mix(color,vec3(peak),.33)-.90,vec3(0.));
+      color+=.10*(1.-exp(-excess/.10))-excess;
+      color*=1.-vec3(.135,.152,.16)*sockShadow;
       ${nailShader}
       gl_FragColor=vec4(color,1.);
     }
-`})
+`
+  }
+  return skin
 }
 
 const knitVertex=vertexShader.replace('void main()',`
@@ -240,11 +251,14 @@ attribute vec3 deformation;
 attribute vec3 wale;
 varying vec3 strain,threadDir;
 void main()`).replace('st=uv;', 'strain=deformation;threadDir=normalMatrix*wale;st=uv;')
-const knitCode=common+knitShader
 export function textile(settings){
-  const uniforms={yarn:{value:yarnMap()},gloss:{value:settings.gloss/50},dye:{value:new T.Color().setStyle(settings.color).convertLinearToSRGB()},denier:{value:settings.denier}}
-  const fabric=new T.ShaderMaterial({vertexShader:knitVertex,uniforms,fragmentShader:knitCode+`
-    void main(){ gl_FragColor=nylon(); }`,side:T.DoubleSide,transparent:true,depthWrite:false})
+  const uniforms={gloss:{value:settings.gloss/50},dye:{value:new T.Color().setStyle(settings.color).convertLinearToSRGB()},denier:{value:settings.denier}}
+  const fabric=new T.ShaderMaterial({vertexShader:knitVertex,uniforms,side:T.DoubleSide,transparent:true,depthWrite:false})
+  if(typeof __CEL_ONLY__==='undefined'||!__CEL_ONLY__){
+    uniforms.yarn={value:yarnMap()}
+    fabric.fragmentShader=common+knitShader()+`
+      void main(){ gl_FragColor=nylon(); }`
+  }
   // Average transmission is enough for the light pass. Reserve alpha
   // for the contact shadow of the rolled lip on the exposed surface.
   const shade=new T.ShaderMaterial({vertexShader:knitVertex,uniforms,fragmentShader:common+`

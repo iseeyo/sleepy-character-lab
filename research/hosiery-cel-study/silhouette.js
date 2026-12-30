@@ -62,10 +62,11 @@ export function reshape(x,y,z,lift,amount,out,k){
   // Distribute the reduction through the midfoot. At the tips the
   // displacement is constant, so the pads and nails travel together.
   const shorten=soleShift(run)*(1-smooth((rise-5.5)/5.8))
+  // Keep the styled heel at -3.42 cm on the rounder shared heel pad.
+  const heelContour=back*(.112*dome((rise-2.75)/3.7)-.102*dome((rise-5.8)/4))
   const dx=-shorten-reach*(ankle*(.043+.133*heel)+.062*calf)
            +low*(.56*smooth((x-3.7)/10)-tip*(.655-.21*outer+.009*z*z))
-           +back*(.083*dome((rise-2.75)/3.7)-.102*dome((rise-5.8)/4))
-           +.081*pad-.37*tip*dome((rise+.16)/1.78)
+           +heelContour+.081*pad-.37*tip*dome((rise+.16)/1.78)
   // Taper continuously through the waist and ball, avoiding a second
   // waist directly in front of the first metatarsal.
   const narrow=.051+.065*ankle+.059*instep+.033*toes+.025*calf

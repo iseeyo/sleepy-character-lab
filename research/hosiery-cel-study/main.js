@@ -79,7 +79,7 @@ function resize(){
   stage.position.y=offset/scale
   cel.resize(width,height,Number($('#ink').value)*(mobile?.75:1))
   $('#scale').textContent=Math.round(zoom*100)+'%'
-  setSplit(split)
+  if(!__CEL_ONLY__)setSplit(split)
   dirty=true
 }
 function render(){
@@ -101,7 +101,7 @@ function render(){
   renderer.render(scene,sun)
   for(const f of active)f.sock.layers.disable(1)
   renderer.setRenderTarget(null)
-  if(style==='split'){
+  if(!__CEL_ONLY__&&style==='split'){
     const x=Math.round(width*split)
     renderer.setScissorTest(true)
     for(const isCel of [false,true]){
@@ -111,7 +111,7 @@ function render(){
     }
     renderer.setScissorTest(false)
   }else{
-    appearance(style==='cel')
+    appearance(__CEL_ONLY__||style==='cel')
     renderer.render(scene,camera)
   }
   dirty=false
@@ -157,16 +157,19 @@ function setSplit(x){
   $('#divider').setAttribute('aria-valuenow',Math.round(100*split))
   dirty=true
 }
-const divider=$('#divider')
-divider.onpointerdown=e=>divider.setPointerCapture(e.pointerId)
-divider.onpointermove=e=>{
-  if(divider.hasPointerCapture(e.pointerId))setSplit(e.clientX/width)
-}
-divider.ondblclick=()=>setSplit(.5)
-divider.onkeydown=e=>{
-  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-    e.stopPropagation()
-    setSplit(split+(e.key==='ArrowLeft'?-.02:.02))
+if(!__CEL_ONLY__){
+  for(const b of document.querySelectorAll('[data-style]'))b.onclick=()=>setStyle(b.dataset.style)
+  const divider=$('#divider')
+  divider.onpointerdown=e=>divider.setPointerCapture(e.pointerId)
+  divider.onpointermove=e=>{
+    if(divider.hasPointerCapture(e.pointerId))setSplit(e.clientX/width)
+  }
+  divider.ondblclick=()=>setSplit(.5)
+  divider.onkeydown=e=>{
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      e.stopPropagation()
+      setSplit(split+(e.key==='ArrowLeft'?-.02:.02))
+    }
   }
 }
 function refreshTip(){
@@ -284,23 +287,26 @@ function range(input,initial=false){
 const sliders=document.querySelectorAll('#panel input[type=range]')
 function init(){
   const [name,mode,detail,action]=location.hash.slice(1).split('/')
+  const original=!__CEL_ONLY__&&mode==='original'
   motion='rest';tool='orbit'
   for(const f of feet){f.reset();f.material(defaults)}
   for(const input of document.querySelectorAll('input')){
     input.value=input.defaultValue
     input.checked=input.defaultChecked
   }
-  if(mode==='original')$('#shape').value=0
+  if(original)$('#shape').value=0
   view(Object.hasOwn(shots,name)?name:'pair')
   for(const input of sliders)range(input,true)
   accessory(['plain','bow'].includes(detail)?detail:'sakura')
   if(detail==='bare')cover(false)
-  color(detail==='bow'||mode==='original'?defaults.color:'#f2eaf3')
+  color(detail==='bow'||original?defaults.color:'#f2eaf3')
   animate(action==='wave'?'wave':'rest');setTool('orbit')
   if(action==='curl'||action==='extend')scrub((action==='curl'?1.13:2.62)/cycle)
-  setSplit(.5);setStyle(['split','original'].includes(mode)?mode:'cel')
+  if(!__CEL_ONLY__){
+    setSplit(.5);setStyle(original||mode==='split'?mode:'cel')
+  }
 }
-for(const [group,fn] of Object.entries({shot:view,style:setStyle,tool:setTool,color,motion:animate,trim:accessory})){
+for(const [group,fn] of Object.entries({shot:view,tool:setTool,color,motion:animate,trim:accessory})){
   for(const b of document.querySelectorAll('[data-'+group+']'))b.onclick=()=>fn(b.dataset[group])
 }
 for(const input of sliders)input.oninput=()=>range(input)

@@ -46,7 +46,7 @@ export function yarnMap(){
   return yarn
 }
 
-export const knitShader=`
+export const knitShader=()=>`
 varying vec3 strain,threadDir;
 uniform sampler2D yarn;
 uniform float denier,gloss;

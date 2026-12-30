@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#faf7f4">
-<title>Filament Cel · 丝袜动漫渲染研究</title>
+<title>{{title}}</title>
 <style>
 *{box-sizing:border-box}
 :root{--accent:#c24f60;--ink:#322c44;--muted:#746d80;--border:#e6dfe3;--paper:#fffcf9;--float:rgba(255,253,251,.92)}
@@ -27,8 +27,6 @@ h1 em{color:var(--accent)}
 h1 svg{width:26px;height:26px;color:#cb576e;stroke:none;fill:currentColor;transform:rotate(-16deg)}
 header p{margin:8px 0 0 4px;color:#74677b;font-weight:500;font-size:11px;letter-spacing:2.05px}
 .float{position:absolute;display:flex;gap:3px;padding:5px;background:var(--float);box-shadow:0 5px 21px #4924520c,0 1px 3px #4924520a;border-radius:15px;border:1px solid #fffc}
-#styles{top:27px;right:28px}
-#styles button{padding:0 16px;height:33px;font-size:13px}
 #tools{left:28px;top:48%;transform:translateY(-50%);flex-direction:column;gap:5px}
 #tools button{width:50px;height:57px;flex-direction:column;gap:4px;font-size:11px}
 #tools svg{width:22px;height:22px}
@@ -38,7 +36,6 @@ header p{margin:8px 0 0 4px;color:#74677b;font-weight:500;font-size:11px;letter-
 #scale{width:42px}
 #clean{margin-left:3px;border-left:1px solid var(--border);border-radius:0 8px 8px 0;padding:0 6px 0 10px}
 .clean aside,.clean .float,.clean header,.clean #hint,.clean #control{display:none}
-.clean #compare span{top:22px}
 .clean canvas{cursor:default}
 .clean main:after{content:"双击画面恢复界面";position:absolute;bottom:24px;left:50%;transform:translateX(-50%);padding:7px 15px;font-size:12px;border-radius:22px;background:var(--float);animation:fade 2s forwards;pointer-events:none}
 @keyframes fade{0%,65%{opacity:1}100%{opacity:0}}
@@ -46,12 +43,6 @@ header p{margin:8px 0 0 4px;color:#74677b;font-weight:500;font-size:11px;letter-
 #shots button{min-width:62px;height:36px;padding:0 11px}
 #hint{background:#fff9f5df;padding:5px 11px;border-radius:20px;position:absolute;bottom:84px;left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap;color:#786a7e;letter-spacing:.3px;pointer-events:none;text-shadow:0 0 4px #fff,0 0 8px #fff}
 #loading{position:absolute;inset:0;display:grid;place-items:center;background:#fff9f3;text-align:center;padding:30px}
-#compare{position:absolute;inset:0;pointer-events:none;--split:50%}
-#divider{position:absolute;top:0;left:var(--split);transform:translateX(-50%);width:24px;height:100%;border-radius:0;cursor:ew-resize;touch-action:none;pointer-events:auto;background:none}
-#divider:before{content:"";height:100%;width:2px;background:white;box-shadow:0 0 6px #44244944}
-#divider svg{position:absolute;top:46%;height:36px;width:36px;padding:6px;border-radius:50%;background:white;box-shadow:0 2px 8px #26182935}
-#compare span{position:absolute;top:118px;right:25px;padding:4px 12px;color:white;font-size:12px;border-radius:40px;background:#42374fa3}
-#compare span:first-child{right:auto;left:25px}
 aside{width:clamp(278px,23vw,326px);border-left:1px solid #45365816;overflow:auto;scrollbar-width:thin;display:flex;flex-direction:column}
 #control,#close{display:none}
 .sheet{padding:clamp(22px,3.7vh,44px) 26px 22px;display:flex;flex-direction:column;gap:clamp(18px,3vh,32px);min-height:min-content;flex:1}
@@ -89,38 +80,34 @@ label:has(input[type=checkbox]){cursor:pointer}
 }
 @media(max-width:1110px){
  #zoom{top:95px;bottom:auto;right:28px}
- #compare span{top:154px}
 }
 @media(max-width:900px),(max-height:620px){
  aside{position:absolute;right:14px;top:79px;border:1px solid #59436121;background:var(--paper);border-radius:18px;box-shadow:0 6px 46px #39223a29;max-height:calc(100% - 94px);display:none;width:min(308px,92%);z-index:3}
  aside.open{display:flex}.sheet{padding:21px;gap:19px}section{gap:14px}section+section{padding-top:17px}
  #control,#close{display:flex}
  #control{top:22px;right:20px;padding:11px}
- #styles{top:22px;right:74px}header{left:22px;top:22px}#tools{left:20px}#zoom{top:85px;right:20px;bottom:auto}
+ header{left:22px;top:22px}#tools{left:20px}#zoom{top:85px;right:20px;bottom:auto}
 }
 @media(max-width:640px){
  header{left:15px;top:13px;padding:10px 12px}h1{font-size:25px;gap:5px;letter-spacing:-1px}h1 svg{width:23px;height:23px}
  header p{font-size:9px;letter-spacing:2px;margin:5px 0 0}#control{top:18px;right:15px}
- #styles{left:15px;right:auto;top:86px}#styles button{padding:0 11px;height:31px;font-size:12px}
  #zoom{right:15px;top:86px}#zoom button{height:31px}
  #shots{bottom:max(18px,env(safe-area-inset-bottom));width:max-content}
  #shots button{min-width:clamp(44px,14.5vw,63px);padding:0 4px}#hint{bottom:135px;font-size:11px}
  #tools{left:50%;top:auto;bottom:76px;transform:translateX(-50%);flex-direction:row}
  #tools button{width:70px;height:32px;flex-direction:row;font-size:12px}#tools svg{width:16px;height:16px}
- #compare span{top:149px;right:15px}#compare span:first-child{left:15px}
 }
 @media(max-width:900px) and (max-height:765px){
  .sheet{padding:12px 18px;gap:10px}section{gap:8px}section+section{padding-top:12px}
 }
 @media(max-width:370px){
  #zoom{right:8px}#zoom button{min-width:22px}#scale{width:35px}#clean{padding:0 2px 0 6px}
- #styles{left:8px}#styles button{padding:0 8px}
 }
 @media(max-height:540px){
  header p,#hint,#zoom{display:none}header{top:10px;left:12px;padding:10px}h1{font-size:23px}h1 svg{width:22px}
  #tools{left:12px;top:49%;bottom:auto;transform:translateY(-50%);flex-direction:column}
  #tools button{width:37px;height:36px;font-size:0;gap:0}#tools svg{width:18px}
- #shots{bottom:10px}#styles,#control{top:10px}#styles{left:auto;right:70px}#compare span{top:63px}
+ #shots{bottom:10px}#control{top:10px}
 }
 #toeStrip{bottom:86px;left:50%;transform:translateX(-50%);padding:5px 7px;gap:5px;align-items:center;max-width:calc(100% - 16px)}
 #toeStrip button{height:33px;min-width:48px;padding:0 9px;font-size:13px}
@@ -137,6 +124,35 @@ label:has(input[type=checkbox]){cursor:pointer}
 }
 @media(max-height:540px){#toeStrip{bottom:63px;padding:3px}#toeStrip button{height:26px}}
 </style>
+<!-- compare -->
+<style>
+#styles{top:27px;right:28px}
+#styles button{padding:0 16px;height:33px;font-size:13px}
+.clean #compare span{top:22px}
+#compare{position:absolute;inset:0;pointer-events:none;--split:50%}
+#divider{position:absolute;top:0;left:var(--split);transform:translateX(-50%);width:24px;height:100%;border-radius:0;cursor:ew-resize;touch-action:none;pointer-events:auto;background:none}
+#divider:before{content:"";height:100%;width:2px;background:white;box-shadow:0 0 6px #44244944}
+#divider svg{position:absolute;top:46%;height:36px;width:36px;padding:6px;border-radius:50%;background:white;box-shadow:0 2px 8px #26182935}
+#compare span{position:absolute;top:118px;right:25px;padding:4px 12px;color:white;font-size:12px;border-radius:40px;background:#42374fa3}
+#compare span:first-child{right:auto;left:25px}
+@media(max-width:1110px){#compare span{top:154px}}
+@media(max-width:900px),(max-height:620px){#styles{top:22px;right:74px}}
+@media(max-width:640px){
+ #styles{left:15px;right:auto;top:86px}#styles button{padding:0 11px;height:31px;font-size:12px}
+ #compare span{top:149px;right:15px}#compare span:first-child{left:15px}
+}
+@media(max-width:370px){#styles{left:8px}#styles button{padding:0 8px}}
+@media(max-height:540px){#styles{left:auto;right:70px;top:10px}#compare span{top:63px}}
+</style>
+<!-- /compare -->
+<!-- anime -->
+<style>
+header p{text-align:center;letter-spacing:3px}
+@media(min-height:541px){#zoom{top:27px;bottom:auto}}
+@media(max-width:900px),(max-height:620px){#zoom{top:22px;right:74px}}
+@media(max-width:640px){#zoom{top:86px;right:15px}}
+</style>
+<!-- /anime -->
 </head>
 <body>
 <main>
@@ -161,19 +177,23 @@ label:has(input[type=checkbox]){cursor:pointer}
     <use href="#spark" transform="translate(859 640) scale(.62)"/>
   </svg>
   <canvas aria-label="三维丝袜模型，拖动旋转，滚轮或双指缩放"></canvas>
+  <!-- compare -->
   <div id="compare" hidden>
     <span>写实</span><span>动漫</span>
     <button id="divider" role="slider" aria-label="写实画面占比" aria-valuemin="2" aria-valuemax="98" aria-valuenow="50">
       <svg viewBox="0 0 24 24"><path d="m8 8-4 4 4 4m8-8 4 4-4 4"/></svg>
     </button>
   </div>
+  <!-- /compare -->
   <header>
     <h1><svg viewBox="-18 -18 36 36" aria-hidden="true"><path id="bud" d="M0 -2 Q-10 -7 -3 -17 L0 -14 3 -17 Q10 -7 0 -2"/><use href="#bud" transform="rotate(72)"/><use href="#bud" transform="rotate(144)"/><use href="#bud" transform="rotate(216)"/><use href="#bud" transform="rotate(288)"/></svg><span>Filament <em>Cel</em></span></h1>
-    <p>丝袜材质研究 · 动漫渲染</p>
+    <p>{{subtitle}}</p>
   </header>
+  <!-- compare -->
   <nav id="styles" class="float" aria-label="渲染方式">
     <button data-style="cel">动漫</button><button data-style="split">对比</button><button data-style="original">写实</button>
   </nav>
+  <!-- /compare -->
   <button id="control" class="float" aria-controls="panel" aria-expanded="false" aria-label="画面调节"><svg viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h9m4 0h3"/><circle cx="10" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button>
   <nav id="tools" class="float" aria-label="拖动工具">
     <button data-tool="orbit"><svg viewBox="0 0 24 24"><path d="M18 16c3-1 4-2 4-4 0-3-4-5-10-5S2 9 2 12s4 5 10 5h1m-3-3 3 3-3 3"/><path d="M8 10C8 6 10 2 12 2s4 4 4 10c0 4-.7 7-2 9"/></svg>旋转</button>
